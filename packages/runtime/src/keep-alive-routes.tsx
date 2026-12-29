@@ -1,8 +1,15 @@
-import React, { lazy, memo, Suspense, useCallback, useMemo } from "react";
+import React, { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { i18n } from "@biugle/biu-i18n";
 import { ErrorView, FrameworkPage } from "./components.js";
 import { RemoteAppFrame } from "./remote.js";
-import type { BiuPageContext, BiuRemoteAppLoaderProps, BiuRuntimeConfig, MenuNode } from "./types.js";
+import { localPageLoader } from "./runtime-shell-helpers.js";
+import type {
+  BiuHostOverlayState,
+  BiuPageContext,
+  BiuRemoteAppLoaderProps,
+  BiuRuntimeConfig,
+  MenuNode,
+} from "./types.js";
 
 const KeepAliveRoutePage = memo(function KeepAliveRoutePage({
   node,
@@ -31,9 +38,7 @@ const KeepAliveRoutePage = memo(function KeepAliveRoutePage({
   auth: BiuPageContext["auth"];
   hostActive?: boolean;
 }) {
-  const loader = Object.prototype.hasOwnProperty.call(config.pageRegistry, node.code)
-    ? config.pageRegistry[node.code]
-    : undefined;
+  const loader = localPageLoader(config, node);
   const isReactFramework = !config.framework || config.framework === "react";
   const Page = useMemo(
     () =>
@@ -102,6 +107,15 @@ const KeepAliveRemoteAppRoute = memo(function KeepAliveRemoteAppRoute({
   onOverlayChange: React.ComponentProps<typeof RemoteAppFrame>["onOverlayChange"];
   setRemoteAppVersions: React.Dispatch<React.SetStateAction<Record<string, string>>>;
 }) {
+  // A hidden iframe can still send overlay messages or run its unload
+  // cleanup. Only the active route owns the shared host mask.
+  const [overlay, setOverlay] = useState<BiuHostOverlayState>();
+  useLayoutEffect(() => {
+    if (!active) return;
+    onOverlayChange(overlay);
+    return () => onOverlayChange(undefined);
+  }, [active, onOverlayChange, overlay]);
+
   const onVersionChange = useCallback(
     (version: string) => {
       const appId = node.appId;
@@ -128,7 +142,7 @@ const KeepAliveRemoteAppRoute = memo(function KeepAliveRemoteAppRoute({
         timezone={timezone}
         environment={environment}
         active={active}
-        onOverlayChange={onOverlayChange}
+        onOverlayChange={setOverlay}
         onVersionChange={onVersionChange}
       />
     </div>
@@ -173,7 +187,7 @@ export function KeepAliveRouteHost({
       {[...entries.entries()].map(([key, node]) => {
         const active = key === activePageKey && !inactive;
         const refreshKey = pageRefreshKeys[key] ?? 0;
-        if (node.target === "APP") {
+        if (node.target === "APP" && !localPageLoader(config, node)) {
           return (
             <KeepAliveRemoteAppRoute
               key={key}

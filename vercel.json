@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "routes": [
+    {
+      "src": "^/(?:index\\.html|manifest/(?:index|routes)\\.json)?$",
+      "headers": { "Cache-Control": "no-cache, no-store, must-revalidate" },
+      "continue": true
+    },
     { "handle": "filesystem" },
     {
       "src": "^/[^.]*$",
@@ -11,16 +16,6 @@
       "src": "^/.*\\.[^/]+$",
       "status": 404,
       "headers": { "Cache-Control": "no-store, max-age=0, must-revalidate" }
-    }
-  ],
-  "headers": [
-    {
-      "source": "/",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
-    },
-    {
-      "source": "/index.html",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
     }
   ]
 }

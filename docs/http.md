@@ -124,7 +124,7 @@ postFile(url, files, name = "file", hasBrackets = false, hasIndex = false, confi
 
 调用顺序为 `setRequestHeaders` → `requestHandler` → Axios → `responseHandler` 或 `errorHandler` → `requestFinally`。`formatResultAdaptor` 接收 `response.data`，请求级配置优先于实例级配置。
 
-- `setRequestHeaders(config)` 必须返回配置对象，可统一写入 Token、Trace 等 Header。
+- `setRequestHeaders(config)` 在请求发送前补充公共请求头。可原地修改并返回配置，也可返回保留原字段的完整副本。钩子提供的 `signal` 与调用方的 `config.signal` 共同生效。
 - `requestHandler(config)` 在发送前执行；为保持 ts-xhttp 迁移兼容，Hook 配置同时提供 `config.cancelToken`、`config.cancelRequest` 和现代 `config.signal`。
 - `responseHandler(response)` 接收完整 Axios response；普通方法随后只返回 `response.data`。
 - `errorHandler(error, requestConfig)` 接收标准化错误。默认仍 reject；只有实例或请求配置显式设置 `rejectErrorPromise: false` 时，才使用 Handler 返回值作为兜底结果。
@@ -135,7 +135,13 @@ postFile(url, files, name = "file", hasBrackets = false, hasIndex = false, confi
 
 ## 重复请求、白名单和默认配置
 
-普通请求默认按稳定的 `method/url/params/data` Key 取消前一个同请求；对象属性顺序不会造成误判。body 为 `FormData`、`Blob`、`ArrayBuffer` 或其视图（包括 `DataView` 和 TypedArray）时，内部 Key 以该 client 内的对象 identity 区分上传：不同对象可以并发，相同对象且其余 signature 相同仍替换前请求。公开 `stableSerialize` 输出保持兼容，内部 Key 不读取文件内容、不遍历二进制字节或生成持久身份。`isWhiteList=true` 的请求互不取消，只能通过 `cancelWhiteListRequest` 取消。
+普通请求默认按请求方法、请求配置中的 `baseURL`、URL、查询参数和请求体识别重复请求。新请求会取消尚未完成的同类请求。准备阶段信号已经中止的请求不会替换仍在执行的请求。
+
+- 普通对象按稳定的键顺序比较。直接作为 `params` 或 `data` 传入的 `URLSearchParams` 按编码结果比较，保留参数顺序和重名字段。例如 `tag=ui&tag=pro` 和 `tag=pro&tag=ui` 可以并发。
+- `FormData`、`Blob`、`ArrayBuffer` 或其视图（包括 `DataView` 和 TypedArray）作为请求体时，客户端只比较对象身份。不同上传对象可以并发。同一对象且其余条件相同时才替换前一个请求。内部标识只属于当前客户端，不读取文件内容、不遍历二进制字节，也不会持久化。公开的 `stableSerialize` 输出保持兼容。
+- `request`、`requestRaw`、各 HTTP 方法和上传方法使用末尾的 `isWhiteList` 参数。`axiosRequest` 和 `allInRequest` 转发 `config.isWhiteList`。白名单请求不参与重复请求取消，使用 `cancelWhiteListRequest` 批量取消。单个请求仍可通过自己的信号取消。
+
+Demo 的 **HTTP 能力展示** 页面使用本地 Axios 适配器。点击 `URLSearchParams` 可在最近运行结果中核对两个请求的参数顺序。
 
 ```ts
 api.cancelRequest("路由离开");
@@ -173,4 +179,4 @@ await http.postForm("/search", { tags: ["ui", "pro"] }, true, true);
 + import XHttp from "@biugle/http";
 ```
 
-兼容修复包括：错误不会因缺少 Handler 被静默吞掉、重排对象键和循环数组的重复请求 Key 稳定、二进制上传按 client 内对象 identity 区分、pending 状态可靠清理、外部与内部取消信号合并、合法空 Header 不会被误删。旧项目成功调用的业务数据返回语义保持不变。Chart、RichText、Editor、Preview Server 不属于本包范围。
+已有调用保留成功时的业务数据返回值。迁移时可用 `pnpm --filter @biugle/http test` 核对取消、异常、请求钩子和上传行为。对默认配置下的异常，请继续捕获被拒绝的 Promise。Chart、RichText、Editor、Preview Server 不属于本包范围。

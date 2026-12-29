@@ -25,3 +25,5 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm verify:browser

@@ -183,6 +183,13 @@ function ensureFormData() {
   return new FormData();
 }
 
+function requestValueKey(value: unknown) {
+  // URLSearchParams has no enumerable fields. Preserve repeated keys and their
+  // order as Axios sends them, without changing the public stable serializer.
+  if (typeof URLSearchParams !== "undefined" && value instanceof URLSearchParams) return `params:${value.toString()}`;
+  return stableSerialize(value);
+}
+
 export class XHttpClass {
   public readonly instance: AxiosInstance;
   public timeout = 30_000;
@@ -242,14 +249,14 @@ export class XHttpClass {
         this.binaryBodyIds.set(data, identity);
       }
       dataKey = `[BinaryBody:${identity}]`;
-    } else dataKey = stableSerialize(data);
-    return [
+    } else dataKey = requestValueKey(data);
+    return JSON.stringify([
       String(config.method ?? "GET").toUpperCase(),
       config.baseURL ?? "",
       config.url ?? "",
-      stableSerialize(config.params),
+      requestValueKey(config.params),
       dataKey,
-    ].join("&");
+    ]);
   }
 
   private track(entry: RequestController, whiteList: boolean) {
@@ -320,6 +327,9 @@ export class XHttpClass {
         );
       const finalConfig = configured ?? requestConfig;
       const whiteList = finalConfig.isWhiteList === true;
+      // A hook may mutate requestConfig in place or return a new object.
+      if (finalConfig.signal !== controller.signal && finalConfig.signal !== config.signal)
+        signalCleanups.push(mergeSignal(controller, finalConfig.signal));
       // Keep the ts-xhttp escape hatch: a caller-supplied CancelToken owns the
       // request lifecycle, so the duplicate-request manager must not replace it.
       const key =
@@ -328,8 +338,7 @@ export class XHttpClass {
           : undefined;
       const entry: RequestController = { controller, cancel, key, cleanupSignalListeners };
       tracked = { entry, whiteList };
-      this.track(entry, whiteList);
-      if (finalConfig.signal !== requestConfig.signal) signalCleanups.push(mergeSignal(controller, finalConfig.signal));
+      if (!controller.signal.aborted) this.track(entry, whiteList);
       const prepared = {
         ...finalConfig,
         signal: controller.signal,

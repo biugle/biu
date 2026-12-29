@@ -95,10 +95,10 @@ const httpTypeRows = [
   {
     component: "XHttpOptions",
     name: "setRequestHeaders",
-    type: "(config: RequestConfig) => RequestConfig",
+    type: "((config: RequestConfig) => RequestConfig) | undefined",
     defaultValue: "undefined",
     options: "必须返回完整 RequestConfig",
-    description: "在 requestHandler 前统一补充 Authorization、Trace 等请求头；必须保留并返回原配置对象。",
+    description: "在 requestHandler 前补充请求头。可原地修改或返回完整副本，新增的 signal 会与调用方信号合并。",
     demo: "(config) => ({ ...config, headers: { ...config.headers } })",
   },
   {
@@ -134,8 +134,8 @@ const httpTypeRows = [
     type: "boolean | undefined",
     defaultValue: "false",
     options: "true | false",
-    description: "将请求放入白名单请求组；白名单请求互不因重复 Key 取消，并由 cancelWhiteListRequest 管理。",
-    demo: "{ isWhiteList: true }",
+    description: "axiosRequest 和 allInRequest 读取此字段。其他方法使用白名单位置参数。",
+    demo: "client.axiosRequest({ url: '/demo', isWhiteList: true })",
   },
   {
     component: "RequestConfig",
@@ -356,7 +356,7 @@ export default function HttpShowcase() {
             data: {
               method: config.method,
               url: config.url,
-              params: config.params,
+              params: config.params instanceof URLSearchParams ? config.params.toString() : config.params,
               body: config.data instanceof FormData ? "FormData" : config.data,
             },
             status: 200,
@@ -451,13 +451,15 @@ export default function HttpShowcase() {
             <Button
               type="secondary"
               size="small"
-              onClick={async () => {
-                const response = await client.requestRaw<{ method: string }>("POST", "/demo", {
-                  data: { source: "raw" },
-                });
-                setRawStatus(response.status);
-                setResult(`requestRaw: ${response.status} ${response.data.method}`);
-              }}
+              onClick={() =>
+                void run("requestRaw", async () => {
+                  const response = await client.requestRaw<{ method: string }>("POST", "/demo", {
+                    data: { source: "raw" },
+                  });
+                  setRawStatus(response.status);
+                  return `${response.status} ${response.data.method}`;
+                })
+              }
             >
               requestRaw
             </Button>
@@ -492,6 +494,8 @@ export default function HttpShowcase() {
         >
           <ul className="biu-capability-list">
             <li>重复普通请求按 method/url/params/data 稳定 key 自动取消，白名单请求独立分组。</li>
+            <li>URLSearchParams 保留重名参数的顺序。点击下方按钮可并发测试两种排列。</li>
+            <li>准备阶段已取消的请求不会替换仍在执行的同类请求。</li>
             <li>cancelRequest / cancelWhiteListRequest 取消对应请求组；请求接收 AbortSignal。</li>
             <li>setBaseURL、setHeaders、setHeader、setAuthToken、setRequestTimeout 都可链式调用。</li>
             <li>
@@ -505,6 +509,20 @@ export default function HttpShowcase() {
           </Stack>
           <pre className="biu-capability-code">request key: {key}</pre>
           <CapabilityActions>
+            <Button
+              type="secondary"
+              size="small"
+              onClick={() =>
+                void run("URLSearchParams", () =>
+                  Promise.all([
+                    client.get("/search", new URLSearchParams("tag=ui&tag=pro")),
+                    client.get("/search", new URLSearchParams("tag=pro&tag=ui")),
+                  ]),
+                )
+              }
+            >
+              URLSearchParams
+            </Button>
             <Button type="default" variant="outlined" size="small" onClick={() => client.cancelRequest("demo")}>
               取消普通请求
             </Button>

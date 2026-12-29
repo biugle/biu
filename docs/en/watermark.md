@@ -12,13 +12,20 @@ const watermark = createWatermark(document.querySelector<HTMLElement>("#workspac
   gap: [120, 90],
 });
 
-watermark.update({ text: "Updated" });
+watermark.update({ text: "Updated", observeTamper: true, refreshThrottleMs: 500 });
+watermark.refresh();
 watermark.destroy();
 ```
 
-Configure `color`, `opacity`, `fontSize`, `fontFamily`, `rotate`, `gap`, `offset`, `zIndex` and `className`. The helper makes the target relative only when necessary, uses `pointer-events: none` for the layer and restores the original inline position on destroy.
+Configure `color`, `opacity`, `fontSize`, `fontFamily`, `rotate`, `gap`, `offset`, `zIndex` and `className`. The helper creates the layer in the target's document with `pointer-events: none` and `aria-hidden="true"`. The first layer changes a statically positioned container to relative positioning. Removing the last layer restores the original inline position unless the host has changed it.
 
-Standalone `createWatermark` defaults to `text="Biu"`, `color="#64748b"`, `opacity=0.16`, `fontSize=14`, `fontFamily="Arial, sans-serif"`, `rotate=-22`, `gap=[100,80]`, `offset=[0,0]` and `zIndex=10`. Opacity is clamped to 0..1 and font size to at least 8px. The creation-time `refreshThrottleMs` defaults to 500ms with a 100ms minimum. These are package defaults; the official Preset can supply application-specific text.
+Standalone `createWatermark` defaults to `text="Biu"`, `color="#64748b"`, `opacity=0.16`, `fontSize=14`, `fontFamily="Arial, sans-serif"`, `rotate=-22`, `gap=[100,80]`, `offset=[0,0]` and `zIndex=10`. Opacity is clamped to 0 through 1 and the minimum font size is 8px.
+
+## Automatic restoration and disposal
+
+`observeTamper` defaults to false. When enabled in a browser with `MutationObserver`, the helper observes only the target's direct children and the layer's managed attributes. It reattaches a removed layer and restores its class, managed styles, `aria-hidden` and `data-biu-component`. Style changes in application descendants do not trigger a redraw.
+
+Call `update()` to toggle observation or change `refreshThrottleMs` at runtime. The default is 500ms with a 100ms minimum. `refresh()` redraws immediately. Disabling observation or calling `destroy()` cancels pending restoration. Once destroyed, further calls to `update()`, `refresh()` or `destroy()` leave the layer detached.
 
 ## Preset integration
 

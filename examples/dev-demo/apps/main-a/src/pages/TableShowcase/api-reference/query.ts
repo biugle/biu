@@ -22,7 +22,7 @@ export const queryTableApiRows = apiRows("useQueryTable", [
     "queryFn",
     "(context: QueryTableContext<P>) => Promise<QueryTableResponse<T> | unknown> | QueryTableResponse<T> | unknown",
     "必填",
-    "请求函数；context 提供 pagination、params、sorter、filters、signal、queryKey、queryParams。",
+    "请求开始前已取消时不调用 queryFn。示例先按关键词和分类筛选，再按名称排序，最后分页。",
     "标准/legacy",
   ],
   [
@@ -32,7 +32,13 @@ export const queryTableApiRows = apiRows("useQueryTable", [
     "覆盖 data.items/total 和 results/pagination.totalResult 的响应转换。",
     "自定义响应",
   ],
-  ["resetPaginationOnParamsChange", "boolean", "true", "params 变化时将 current 重置为 1。", "应用关键词"],
+  [
+    "resetPaginationOnParamsChange",
+    "boolean",
+    "true",
+    "外部 params 变化时直接请求第 1 页，设为 false 则保留原页码。",
+    "应用关键词",
+  ],
   [
     "keepPreviousData",
     "boolean",
@@ -68,7 +74,7 @@ export const queryTableApiRows = apiRows("useQueryTable", [
     "tableProps",
     'ReturnType<typeof useQueryTable<T, P>>["tableProps"]',
     "运行时生成",
-    "可直接展开到 Table，包含 dataSource/loading/error/pagination/sorter/filters 和变更回调。",
+    "展开到 Table 后，点击排序或应用筛选会回到第 1 页，普通翻页保留排序和筛选。",
     "Table {...tableProps}",
   ],
   [
@@ -134,6 +140,17 @@ export const queryLifecycleApiRows = [
     ],
   ]),
   ...apiRows("useQueryTable", [
+    ["dataSource", "T[]", "[]", "最近一次成功查询返回的当前页记录。", "Query Row 1"],
+    [
+      "pagination",
+      "QueryPagination",
+      "current=1,pageSize=20,total=0",
+      "queryFn 收到的分页状态和 hook 对外暴露的当前分页。",
+      "切页",
+    ],
+    ["paginationProps", "TablePagination", "运行时生成", "包含当前页码、每页条数、总数和翻页回调。", "切页"],
+    ["sorter", "TableSorter | undefined", "undefined", "当前服务端排序状态。", "排序", "ascend | descend | undefined"],
+    ["filters", "TableFilters", "{}", "当前服务端筛选状态。", "筛选", "category"],
     ["loading", "boolean", "enabled", "首屏请求或不保留旧数据时为 true；请求完成、失败或取消后为 false。", "首屏加载"],
     [
       "isFetching",

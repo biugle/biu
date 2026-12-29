@@ -209,3 +209,114 @@ test("fire close hides an instance without destroying it and preserves the calle
     await act(async () => handle.destroy());
   }
 });
+
+for (const [name, Component] of [
+  ["Dialog", ProDialog],
+  ["Drawer", ProDrawer],
+] as const) {
+  test(`Pro ${name} closes its uncontrolled footer actions and respects a declined confirmation`, async () => {
+    for (const action of ["cancel", "confirm"]) {
+      const changes: Array<[boolean, string | undefined]> = [];
+      let allow = false;
+      const rendered = await mount(
+        React.createElement(Component, {
+          defaultOpen: true,
+          title: "确认",
+          onOk: () => allow,
+          onOpenChange: (open: boolean, reason?: string) => changes.push([open, reason]),
+        }),
+      );
+      try {
+        const [cancel, confirm] = document.querySelectorAll<HTMLButtonElement>(".biu-ui-button");
+        assert.ok(cancel && confirm);
+        await act(async () => confirm.click());
+        assert.deepEqual(changes, []);
+        assert.equal(confirm.disabled, false);
+        allow = true;
+        await act(async () => (action === "cancel" ? cancel : confirm).click());
+        assert.deepEqual(changes, [[false, action === "cancel" ? "close" : "programmatic"]]);
+        assert.equal(document.querySelector(".biu-ui-dialog__content") === null, true);
+        assert.equal(document.body.style.overflow, "");
+      } finally {
+        await unmount(rendered);
+      }
+    }
+  });
+
+  test(`Pro ${name} ignores an old confirmation after reopening or unmounting`, async () => {
+    const changes: boolean[] = [];
+    const pending: Array<() => void> = [];
+    const render = (open: boolean) =>
+      React.createElement(Component, {
+        open,
+        title: "确认",
+        onOk: () => new Promise<void>((resolve) => pending.push(resolve)),
+        onOpenChange: (next: boolean) => changes.push(next),
+      });
+    const rendered = await mount(render(true));
+    const confirm = () => document.querySelectorAll<HTMLButtonElement>(".biu-ui-button")[1]!;
+    try {
+      await act(async () => confirm().click());
+      assert.equal(confirm().disabled, true);
+      await act(async () => rendered.root.render(render(false)));
+      await act(async () => rendered.root.render(render(true)));
+      assert.equal(confirm().disabled, false);
+      await act(async () => confirm().click());
+      assert.equal(pending.length, 2);
+      await act(async () => pending[0]!());
+      assert.deepEqual(changes, []);
+      assert.equal(confirm().disabled, true);
+    } finally {
+      await unmount(rendered);
+    }
+    await act(async () => pending[1]!());
+    assert.deepEqual(changes, []);
+  });
+
+  test(`Pro ${name} allows retry after an async confirmation declines while Suspense hides the panel`, async () => {
+    let resume!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    let suspended = false;
+    function Sibling() {
+      if (suspended) throw wait;
+      return null;
+    }
+    const pending: Array<(value: boolean) => void> = [];
+    const changes: boolean[] = [];
+    const render = () =>
+      React.createElement(
+        React.Suspense,
+        { fallback: "Loading" },
+        React.createElement(Component, {
+          open: true,
+          title: "确认",
+          onOk: () => new Promise<boolean>((resolve) => pending.push(resolve)),
+          onOpenChange: (next: boolean) => changes.push(next),
+        }),
+        React.createElement(Sibling),
+      );
+    const rendered = await mount(render());
+    const confirm = () => document.querySelectorAll<HTMLButtonElement>(".biu-ui-button")[1]!;
+    try {
+      await act(async () => confirm().click());
+      assert.equal(confirm().disabled, true);
+      suspended = true;
+      await act(async () => rendered.root.render(render()));
+      assert.match(rendered.host.textContent ?? "", /Loading/);
+      await act(async () => pending[0]!(false));
+      suspended = false;
+      await act(async () => resume());
+      assert.doesNotMatch(rendered.host.textContent ?? "", /Loading/);
+      assert.equal(confirm().disabled, false);
+      assert.deepEqual(changes, []);
+      await act(async () => confirm().click());
+      assert.equal(pending.length, 2);
+      await act(async () => pending[1]!(true));
+      assert.deepEqual(changes, [false]);
+    } finally {
+      await unmount(rendered);
+    }
+  });
+}

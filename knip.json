@@ -3,8 +3,8 @@
   "ignoreWorkspaces": ["examples/dev-demo/**"],
   "workspaces": {
     ".": {
-      "entry": [],
-      "project": []
+      "entry": ["scripts/*.test.mjs", "scripts/verify-build-budgets.mjs", "scripts/verify-release-origin.mjs"],
+      "project": ["scripts/**/*.mjs"]
     },
     "packages/events": {
       "entry": ["src/index.ts"],

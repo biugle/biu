@@ -9,10 +9,10 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-  type DialogCloseReason,
   type DrawerProps as UiDrawerProps,
 } from "../../ui/index.js";
 import { cx } from "../../shared/utils.js";
+import { useDialogActions, type DialogActions } from "../dialog/use-dialog-actions.js";
 import {
   useComponentsLocale,
   type BiuComponentsLocale,
@@ -48,7 +48,7 @@ function resolveDrawerSize(
   return values[size.toLowerCase() as keyof typeof values];
 }
 
-export interface ProDrawerProps extends Omit<UiDrawerProps, "title" | "onOpenChange" | "size"> {
+export interface ProDrawerProps extends Omit<UiDrawerProps, "title" | keyof DialogActions | "size">, DialogActions {
   title?: React.ReactNode;
   description?: React.ReactNode;
   footer?: React.ReactNode;
@@ -56,13 +56,9 @@ export interface ProDrawerProps extends Omit<UiDrawerProps, "title" | "onOpenCha
   cancelText?: React.ReactNode;
   okButtonProps?: React.ComponentProps<typeof UiButton>;
   cancelButtonProps?: React.ComponentProps<typeof UiButton>;
-  onOk?: () => void | boolean | Promise<void | boolean>;
   showCloseButton?: boolean;
-  maskClosable?: boolean;
   fullscreen?: boolean;
   size?: ProDrawerSize;
-  onCancel?: (reason?: DialogCloseReason) => void;
-  onOpenChange?: (open: boolean, reason?: DialogCloseReason) => void;
   locale?: BiuComponentsLocale;
   localeText?: BiuComponentsLocaleTextOverrides;
   classNames?: ProDrawerClassNames;
@@ -92,28 +88,19 @@ export function Drawer({
   ...props
 }: ProDrawerProps) {
   const text = useComponentsLocale(locale, localeText);
-  const [loading, setLoading] = React.useState(false);
-  const submittingRef = React.useRef(false);
+  const { open, loading, handleOpenChange, confirm } = useDialogActions({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    maskClosable,
+    onOk,
+    onCancel,
+    onOpenChange,
+  });
   const resolvedSize = resolveDrawerSize(size, placement, fullscreen);
-  const handleOpenChange = (open: boolean, reason?: DialogCloseReason) => {
-    if (!open && reason === "overlay" && !maskClosable) return;
-    if (!open) onCancel?.(reason);
-    onOpenChange?.(open, reason);
-  };
-  const confirm = async () => {
-    if (submittingRef.current) return;
-    submittingRef.current = true;
-    setLoading(true);
-    try {
-      if ((await onOk?.()) !== false) handleOpenChange(false, "programmatic");
-    } finally {
-      submittingRef.current = false;
-      setLoading(false);
-    }
-  };
   return (
     <UiDrawer
       {...props}
+      open={open}
       layer="pro"
       placement={placement}
       size={resolvedSize}

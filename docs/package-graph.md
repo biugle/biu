@@ -47,6 +47,7 @@ flowchart LR
   preset --> icons
   preset --> components
   preset --> watermark
+  cli --> i18n
   cli --> router
   cli -.-> runtime
   cli -.-> preset

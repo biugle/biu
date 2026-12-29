@@ -9,10 +9,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  type DialogCloseReason,
   type DialogProps,
 } from "../../ui/index.js";
 import { cx } from "../../shared/utils.js";
+import { useDialogActions, type DialogActions } from "./use-dialog-actions.js";
 import {
   useComponentsLocale,
   type BiuComponentsLocale,
@@ -32,7 +32,7 @@ export interface ProDialogClassNames {
   close?: string;
 }
 
-export interface ProDialogProps extends Omit<DialogProps, "title" | "onOpenChange"> {
+export interface ProDialogProps extends Omit<DialogProps, "title" | keyof DialogActions>, DialogActions {
   title?: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
@@ -42,11 +42,7 @@ export interface ProDialogProps extends Omit<DialogProps, "title" | "onOpenChang
   cancelText?: React.ReactNode;
   okButtonProps?: React.ComponentProps<typeof UiButton>;
   cancelButtonProps?: React.ComponentProps<typeof UiButton>;
-  onOk?: () => void | boolean | Promise<void | boolean>;
-  onCancel?: (reason?: DialogCloseReason) => void;
-  onOpenChange?: (open: boolean, reason?: DialogCloseReason) => void;
   showCloseButton?: boolean;
-  maskClosable?: boolean;
   locale?: BiuComponentsLocale;
   localeText?: BiuComponentsLocaleTextOverrides;
   classNames?: ProDialogClassNames;
@@ -75,27 +71,18 @@ export function Dialog({
   ...props
 }: ProDialogProps) {
   const text = useComponentsLocale(locale, localeText);
-  const [loading, setLoading] = React.useState(false);
-  const submittingRef = React.useRef(false);
-  const handleOpenChange = (open: boolean, reason?: DialogCloseReason) => {
-    if (!open && reason === "overlay" && !maskClosable) return;
-    if (!open) onCancel?.(reason);
-    onOpenChange?.(open, reason);
-  };
-  const confirm = async () => {
-    if (submittingRef.current) return;
-    submittingRef.current = true;
-    setLoading(true);
-    try {
-      if ((await onOk?.()) !== false) handleOpenChange(false, "programmatic");
-    } finally {
-      submittingRef.current = false;
-      setLoading(false);
-    }
-  };
+  const { open, loading, handleOpenChange, confirm } = useDialogActions({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    maskClosable,
+    onOk,
+    onCancel,
+    onOpenChange,
+  });
   return (
     <UiDialog
       {...props}
+      open={open}
       layer="pro"
       closeOnOverlayClick={maskClosable}
       data-biu-component="dialog"

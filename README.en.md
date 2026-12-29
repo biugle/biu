@@ -122,6 +122,7 @@ Use workspace packages for shared code. The foundation owns localization; pages 
 ## Validate, build and release
 
 ```bash
+pnpm verify:docs         # Bilingual documents, local links and anchors
 pnpm verify              # Complete delivery gate
 pnpm check               # Public builds and public package / Demo type checks
 pnpm test                # Public package and release-origin regressions
@@ -130,6 +131,8 @@ pnpm verify:boundaries   # Public entries, dependencies, UI/Pro layering and cyc
 pnpm verify:source-size  # All code/CSS files <= 800 lines without exceptions
 pnpm verify:scenarios    # 100 CLI inputs and 7 preset / environment builds
 ```
+
+For repository tests, use a current Node.js 22 LTS patch (22.12 or later). After a complete build, run `pnpm exec playwright install --only-shell chromium` and `pnpm verify:browser` for [browser checks](docs/en/development.md) on all six production builds.
 
 `pnpm verify` also checks 18 package tarballs and unwanted output, real CLI tarball installation/startup outside the repository, React peers, package/Demo boundaries, an exception-free 800-line code/CSS budget, Vercel asset routing, ESLint, Prettier, Knip, production dependencies, build budgets and `git diff --check`. Current results, fixes and the optimization checklist live in the [delivery review](docs/en/final-delivery-review.md).
 

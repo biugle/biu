@@ -1,6 +1,6 @@
 # Biu Foundation, Components and Public Capabilities
 
-> Status: the approved single normative entry point for implementation, maintenance, regression, documentation and delivery. Updated 2026-10-30.
+> Status: the approved single normative entry point for implementation, maintenance, regression, documentation and delivery. Updated 2026-12-29.
 
 This document consolidates the component, foundation, Demo, package, compatibility, documentation and acceptance rules collected during all rebuild iterations. The staged documents previously under `docs/specs/` and `docs/en/specs/` have been merged into this document and its Chinese counterpart and removed. Future implementation, fixes, acceptance and Agent handoff follow this document, its Chinese counterpart and the public package/API manuals; no second Spec directory is maintained.
 
@@ -147,6 +147,15 @@ Demo menus use real capability names: Foundation, Components, Form, Table and pl
 
 ## Current regression fixes
 
+### Navigation and concurrent actions
+
+- CLI discovery and Runtime use the same locale normalization and full menu keys. Normal discovery requires valid results from configured permission endpoints. See [Menus and permissions](data-contracts.md#menus-and-permissions).
+- `keepAlive` is opt-in. Standalone APPs resolve local page loaders first. Only the active iframe controls the Portal overlay. Check scoped tab restoration, browser history, refresh and cancelled tab closure separately.
+- Default Pro Dialog and Drawer buttons update uncontrolled state. Returning `false` from `onOk` keeps the panel open. A previous confirmation cannot dismiss a reopened panel. The caller owns cancellation of business requests.
+- `Form.List` supports explicit `control` outside a provider and resolves nested errors by path. Bulk removal deduplicates indexes and skips the whole operation for invalid indexes or fewer than `minRows` remaining. `noStyle` omits references to hidden help.
+- `useQueryTable` skips execution when already cancelled. External parameters request page 1 directly unless `resetPaginationOnParamsChange` is false. Sorting and applying filters request page 1. Active headers expose `aria-sort`.
+- HTTP preserves repeated parameter order and combines cancellation signals. I18n supports in-memory locale changes when storage is blocked. Shared console guards and watermark positions are restored on final release.
+
 The current iteration includes explicit Date/Time format examples, responsive time-range sizing, centered range separators, time range presets, Popover, Dropdown, Select, Cascader, Autocomplete, Tooltip, ContextMenu and batch-input panels capped to viewport or Radix collision height with contained internal scrolling, multiline Message/Alert layouts with a real complex Message surface, centered Steps, blue/brighter semantic colors, stable PageFilter labels without changing child control dimensions, vertically centered FileItem rows, fixed-size text-free Switch, component-owned Textarea frame resizing with one bounded corner handle, and a sized foundation Tooltip trigger so bottom tooltips collide upward correctly. FormErrorSummary lists focusable field paths while Form.Item remains the single display location for validation messages. The RangeTimePicker connector is aligned with the actual 30px Select control row rather than the label-plus-control block. Bottom foundation popovers no longer force `position: fixed` on the Radix inner node, and the Drawer Demo uses the default padded Cancel/Confirm footer. Demo action groups keep a consistent vertical rhythm. Foundation toolbar popovers now keep the outer surface non-scrolling; recent/favorite records and search results use Radix's available height as their only internal scroll region, render naturally while content fits, and hide horizontal overflow to prevent nested scrollbars. Menu depth, PageFilter item placement and column-setting visibility/up-down rules are part of this regression contract.
 
 ## Delivery gates
@@ -156,6 +165,14 @@ pnpm verify
 ```
 
 The complete gate covers public-package/Demo types, 18-package tarballs and external CLI consumption, package and release-origin regressions, Lint, formatting, Knip, production dependencies, 100 CLI create inputs, seven preset/environment builds, all six Demos, source/build budgets and `git diff --check`. Focused commands remain useful during development; delivery uses the complete gate.
+
+`pnpm verify:docs` checks bilingual document pairs, local links and anchors. `pnpm verify:build-budget` checks entry files, manifests, chunks, remote APP targets and gzip budgets for all six sites.
+
+### Browser regression on 2026-12-29
+
+Run `pnpm verify:browser` separately after building all Demos. Playwright serves local artifacts for six origins and fails on unexpected requests or page errors. The PR workflow runs this step after the full gate. The manual Demo workflow runs it after the build and artifact checks. See the [development guide](development.md) for setup.
+
+The same checks passed against production artifacts and rebuilt dev servers. Filtering and resetting the table changed the row count from 110 to 19 and back. At a 390px viewport the action column measured 60px and Escape closed the filter drawer. Sorting from page two returned to page one with `Query Row 17` first in descending order. Checks also covered bulk form removal and error recovery, uncontrolled Dialog and Drawer confirmation, and a Vue iframe retaining its counter across tab and language changes.
 
 Browser acceptance covers foundation collapse/expand and bottom Tooltip/popovers, the unified component order and API table, Button states, Select tags/options, Date/Time ranges, all overlays, Message/Alert, Textarea resize, Switch, Tree/Transfer and every service capability page. Build snapshots in `.biu/`, `dist/`, coverage, caches and logs are generated artifacts and must not be committed. See [`docs/final-delivery-review.md`](final-delivery-review.md) for the delivery audit.
 

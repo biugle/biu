@@ -56,3 +56,14 @@ Performance work follows one rule: reduce invisible work without changing intera
 Browser regression should cover the component and Form pages plus all three standard Table pages: no blank page or full-page flash on first interaction, filter and Drawer fields share one state, locale changes update visible copy, overlays stay outside document flow, only the table content area scrolls, resize bounds are enforced, reset restores the complete default state, and EditableTable blur-save and cancel/clear/save actions remain independent. Avoid full accessibility-tree snapshots for large tables in automation; use local DOM metrics, screenshots and targeted interactions instead.
 
 Component CSS uses scoped selectors rather than `!important` for form error states, keeping caller customization available. An important override is reserved for unavoidable third-party DOM/styles and requires an adjacent explanation. `pnpm verify:source-size` checks all code and CSS against 800 lines without exemptions; `pnpm verify:boundaries` checks public package and Demo imports, declarations and cycles.
+
+`pnpm verify:docs` checks local Markdown links, images, anchors and bilingual document pairs. `pnpm verify:build-budget` checks HTML entries, both manifests, lazy assets, iframe targets and gzip budgets across six Demos. Both run in `pnpm verify`.
+
+After verification or `pnpm build:demo:all`, run the browser suite. Use a current Node.js 22 LTS patch for repository development and tests. On Node.js 22, jsdom 27 requires 22.12 or later. The public CLI engine range is unchanged.
+
+```bash
+pnpm exec playwright install --only-shell chromium
+pnpm verify:browser
+```
+
+Playwright intercepts requests for the six domains and serves the local production builds. Coverage includes both Portals, React, Vue, HTML and Custom, a 390px table, query sorting, list validation, overlays, tab retention and iframe language switching. Browser exceptions, console errors and unexpected resource requests fail the run. Pull request CI and the manual Demo workflow install Chromium and run this separate check. Verify real domains, response headers, SSO and gateway behavior after deployment.

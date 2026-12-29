@@ -45,6 +45,8 @@ Workspace packages are preferred for shared code. Projects do not generate a sec
 
 ## Configuration and compilation
 
+The CLI imports the public I18n and Router entries for locale normalization, full-key metadata merging and permission filtering. Normal builds require a valid response from every configured permission endpoint. See [Menus and permissions](data-contracts.md#menus-and-permissions).
+
 `biu.config.ts` contains stable project configuration; environment differences live in `config/<ENV>.ts`. The priority is `--env` > `BIU_ENV` > the command default. Portal menu, directory and permission APIs use `{ code: 0, message?, data }`. A successful empty menu tree compiles no local pages. Local fallback is used only when the API is not configured or explicitly allows fallback; `--all` is for diagnosis.
 
 The CLI discovers `local-routes/index.ts`, filters the page registry with menu and permission Codes, generates a temporary entry, then invokes Rsbuild/Rspack. Runtime consumes the generated registry and owns navigation, loading, lifecycle and error boundaries.

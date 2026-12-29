@@ -155,13 +155,17 @@ test("Dialog is draggable from its header by default and stays clamped without o
     });
 
     await act(async () => {
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 20, clientY: 20 }));
+      button.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, clientX: 20, clientY: 20 }),
+      );
       header.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 800, clientY: 700 }));
     });
     assert.equal(panel.style.transform, "");
 
     await act(async () => {
-      header.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100 }));
+      header.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, clientX: 100, clientY: 100 }),
+      );
       header.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 5000, clientY: 5000 }));
     });
     const maxX = window.innerWidth - 400 - 8 - 300;

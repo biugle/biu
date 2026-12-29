@@ -22,7 +22,7 @@ export function useQueryTable<T, P = Record<string, unknown>>({
   includePaginationInQueryKey = true,
 }: UseQueryTableOptions<T, P>) {
   const [params, setParamsState] = React.useState<P>(inputParams);
-  const [pagination, setPaginationState] = React.useState<QueryPagination>({
+  const [paginationState, setPaginationState] = React.useState<QueryPagination>({
     current: initialPagination?.current ?? 1,
     pageSize: initialPagination?.pageSize ?? 20,
     total: 0,
@@ -45,6 +45,9 @@ export function useQueryTable<T, P = Record<string, unknown>>({
   const lastInputParamsKey = React.useRef(inputParamsKey);
   const inputParamsChanged = lastInputParamsKey.current !== inputParamsKey;
   const effectiveParams = inputParamsChanged ? inputParams : params;
+  // Use the new params and page together, before the synchronization effect commits.
+  const pagination =
+    inputParamsChanged && resetPaginationOnParamsChange ? { ...paginationState, current: 1 } : paginationState;
   const effectiveParamsKey = stableSerialize(effectiveParams);
   const queryKeyKey = stableSerialize(queryKey);
   const filtersKey = stableSerialize(filters);
@@ -97,8 +100,9 @@ export function useQueryTable<T, P = Record<string, unknown>>({
     setLoading((current) => current || !dataSource.length || !keepPreviousData);
     setError(undefined);
     Promise.resolve()
-      .then(() =>
-        requestRef.current({
+      .then(() => {
+        if (controller.signal.aborted) return;
+        return requestRef.current({
           pagination,
           params: effectiveParams,
           sorter,
@@ -110,8 +114,8 @@ export function useQueryTable<T, P = Record<string, unknown>>({
             [paginationParamNames?.pageSize ?? "showCount"]: pagination.pageSize,
             [paginationParamNames?.total ?? "total"]: pagination.total,
           },
-        }),
-      )
+        });
+      })
       .then((response) => {
         if (controller.signal.aborted) return;
         const normalized = selectResponse ? selectResponse(response) : normalizeQueryTableResponse<T>(response);
@@ -139,6 +143,7 @@ export function useQueryTable<T, P = Record<string, unknown>>({
     enabled,
     effectiveParamsKey,
     filtersKey,
+    includePaginationInQueryKey,
     pagination.current,
     pagination.pageSize,
     paginationParamNames?.current,
@@ -200,7 +205,14 @@ export function useQueryTable<T, P = Record<string, unknown>>({
     },
     onFilterChange: setFilters,
     onChange: (nextPagination: TablePagination | undefined, nextSorter?: TableSorter, nextFilters?: TableFilters) => {
-      if (nextPagination) setPagination({ current: nextPagination.current, pageSize: nextPagination.pageSize });
+      // Table also emits onChange after the dedicated sort/filter callbacks,
+      // passing the previous page. Do not overwrite their page-one reset.
+      if (
+        nextPagination &&
+        (nextPagination.current !== pagination.current || nextPagination.pageSize !== pagination.pageSize)
+      ) {
+        setPagination({ current: nextPagination.current, pageSize: nextPagination.pageSize });
+      }
       setSorter(nextSorter);
       if (nextFilters) setFiltersState(nextFilters);
     },

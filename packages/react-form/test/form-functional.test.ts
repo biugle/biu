@@ -7,7 +7,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { useForm } from "react-hook-form";
 import { JSDOM } from "jsdom";
 import { TextField } from "@biugle/react-components";
-import { ErrorSummary, Form, FormGroup, FormItem, type FormRenderContext } from "../src/index.js";
+import {
+  ErrorSummary,
+  Form,
+  FormGroup,
+  FormItem,
+  FormList,
+  type FormListOperations,
+  type FormRenderContext,
+} from "../src/index.js";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
 const hostDocument = dom.window.document;
@@ -571,5 +579,98 @@ test("FormGroup renders a titled responsive section with stable slot class names
     await act(async () => root.unmount());
     host.remove();
     document.body.replaceChildren();
+  }
+});
+
+test("Form.List treats bulk removal atomically, deduplicates indexes and respects minRows", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const items = [{ value: "a" }, { value: "b" }, { value: "c" }];
+  let form!: ReturnType<typeof useForm<ListValues>>;
+  let operations!: FormListOperations<{ value: string }>;
+  function Harness() {
+    form = useForm<ListValues>({ defaultValues: { items } });
+    return React.createElement(
+      AnyForm,
+      { form },
+      React.createElement(FormList<ListValues, "items">, {
+        name: "items",
+        minRows: 1,
+        children: (_, next) => {
+          operations = next;
+          return null;
+        },
+      }),
+    );
+  }
+  try {
+    await act(async () => root.render(React.createElement(Harness)));
+    await act(async () => operations.remove([2, 1, 0]));
+    assert.deepEqual(form.getValues("items"), items);
+    await act(async () => operations.remove([0, -1]));
+    assert.deepEqual(form.getValues("items"), items);
+    await act(async () => operations.remove([2, 0, 0]));
+    assert.deepEqual(form.getValues("items"), [{ value: "b" }]);
+    await act(async () => operations.remove(0));
+    assert.deepEqual(form.getValues("items"), [{ value: "b" }]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("Form.List accepts explicit control without a provider and tracks nested field errors", async () => {
+  type NestedValues = { group: ListValues };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  let form!: ReturnType<typeof useForm<NestedValues>>;
+  function Harness() {
+    form = useForm<NestedValues>({ defaultValues: { group: { items: [{ value: "" }] } } });
+    return React.createElement(FormList<NestedValues, "group.items">, {
+      name: "group.items",
+      control: form.control,
+      children: (fields, _, meta) =>
+        React.createElement("span", null, fields.length, meta.errors ? " invalid" : " valid"),
+    });
+  }
+  try {
+    await act(async () => root.render(React.createElement(Harness)));
+    assert.equal(host.textContent, "1 valid");
+    await act(async () => form.setError("group.items.0.value", { type: "required" }));
+    assert.equal(host.textContent, "1 invalid");
+    await act(async () => form.clearErrors("group.items"));
+    assert.equal(host.textContent, "1 valid");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("Form.Item noStyle omits the description link when the built-in help node is hidden", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  function Harness() {
+    const form = useForm<Values>({ defaultValues: { name: "" } });
+    return React.createElement(
+      AnyForm,
+      { form },
+      React.createElement(FormItem<Values, "name">, {
+        name: "name",
+        noStyle: true,
+        help: "Hidden help",
+        children: ({ field }) => React.createElement("input", field),
+      }),
+    );
+  }
+  try {
+    await act(async () => root.render(React.createElement(Harness)));
+    assert.equal(host.querySelector("input")?.hasAttribute("aria-describedby"), false);
+    assert.equal(host.querySelector(".biu-form-item__help"), null);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });

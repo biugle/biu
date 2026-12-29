@@ -38,6 +38,15 @@ export interface BiuLoggerHandle {
 
 type ConsoleLike = Console & Partial<Record<ConsoleMethod, (...args: unknown[]) => void>>;
 
+interface ConsoleGuard {
+  original: (...args: unknown[]) => void;
+  muted: () => void;
+  owners: number;
+}
+
+// A Portal and a mounted app can both guard the same console and stop in either order.
+const guardsByConsole = new WeakMap<ConsoleLike, Map<ConsoleMethod, ConsoleGuard>>();
+
 const DEFAULT_COLORS: Record<BiuLogType, string> = {
   default: "#475569",
   primary: "#2563eb",
@@ -88,13 +97,14 @@ export function createLogger(options: BiuLoggerOptions = {}): BiuLoggerHandle {
   const enabled = options.enabled !== false;
   const refreshThrottleMs = Math.max(250, options.refreshThrottleMs ?? 1200);
   const debuggerInterval = Math.max(1000, options.debuggerInterval ?? 2500);
-  const originalMethods = new Map<ConsoleMethod, (...args: unknown[]) => void>();
+  const ownedGuards = new Map<ConsoleMethod, ConsoleGuard>();
   let started = false;
   let destroyed = false;
   let detectTimer: ReturnType<typeof setInterval> | undefined;
   let debuggerTimer: ReturnType<typeof setInterval> | undefined;
   let lastDetection = 0;
   let lastRefresh = 0;
+  let probeGeneration = 0;
 
   const emitConsoleOpen = (method: ConsoleOpenEvent["method"], confidence: ConsoleOpenEvent["confidence"]) => {
     const detectedAt = Date.now();
@@ -117,36 +127,56 @@ export function createLogger(options: BiuLoggerOptions = {}): BiuLoggerHandle {
     if (destroyed || !started || !options.detectConsoleOpen || !output || !isDocumentVisible()) return;
     // DevTools may inspect this getter when it expands the logged object. This is a heuristic, not a browser event.
     const marker: Record<string, unknown> = {};
+    const generation = probeGeneration;
     Object.defineProperty(marker, "__biu_console_probe__", {
       configurable: true,
       get() {
-        emitConsoleOpen("probe", "medium");
+        if (generation === probeGeneration && started && !destroyed) emitConsoleOpen("probe", "medium");
         return "";
       },
     });
     const log = asCallable(output.debug) ?? asCallable(output.log);
     try {
-      log?.(`[${prefix}] console probe`, marker);
+      log?.call(output, `[${prefix}] console probe`, marker);
     } catch {
       // Console implementations can reject objects in restricted webviews.
     }
   };
 
   const patchConsole = () => {
-    if (!output) return;
+    if (!output || !options.disableConsole) return;
+    const guards = guardsByConsole.get(output) ?? new Map<ConsoleMethod, ConsoleGuard>();
+    guardsByConsole.set(output, guards);
     for (const method of normalizeMethods(options.disableConsole)) {
-      if (originalMethods.has(method)) continue;
-      const current = asCallable(output[method]);
-      if (!current) continue;
-      originalMethods.set(method, current);
-      output[method] = () => undefined;
+      try {
+        const current = asCallable(output[method]);
+        if (!current) continue;
+        let guard = guards.get(method);
+        if (!guard || current !== guard.muted) {
+          guard = { original: current, muted: () => undefined, owners: 0 };
+          if (!Reflect.set(output, method, guard.muted)) continue;
+          guards.set(method, guard);
+        }
+        guard.owners++;
+        ownedGuards.set(method, guard);
+      } catch {
+        // A restricted console may throw on access or replacement.
+      }
     }
   };
 
   const restoreConsole = () => {
     if (!output) return;
-    for (const [method, original] of originalMethods) output[method] = original;
-    originalMethods.clear();
+    const guards = guardsByConsole.get(output);
+    for (const [method, guard] of ownedGuards) {
+      guard.owners--;
+      if (guard.owners || guards?.get(method) !== guard) continue;
+      guards.delete(method);
+      safeCall(() => {
+        if (output[method] === guard.muted) Reflect.set(output, method, guard.original);
+      });
+    }
+    ownedGuards.clear();
   };
 
   const stopTimers = () => {
@@ -175,6 +205,7 @@ export function createLogger(options: BiuLoggerOptions = {}): BiuLoggerHandle {
   const stop = () => {
     if (!started) return;
     started = false;
+    probeGeneration++;
     stopTimers();
     restoreConsole();
   };

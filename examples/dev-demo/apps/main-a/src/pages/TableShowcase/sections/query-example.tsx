@@ -13,19 +13,8 @@ import {
 } from "../../CapabilityPage/index.js";
 import type { QueryRow, QueryMode } from "../types.js";
 import { queryTableApiRows, queryLifecycleApiRows } from "../api-reference/index.js";
-function waitForQuery(signal: AbortSignal, delay = 420) {
-  return new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(resolve, delay);
-    signal.addEventListener(
-      "abort",
-      () => {
-        window.clearTimeout(timer);
-        reject(new DOMException("Aborted", "AbortError"));
-      },
-      { once: true },
-    );
-  });
-}
+import { queryShowcaseRows } from "../api.js";
+
 export function QueryTableExample({ locale }: { locale?: BiuTableLocale }) {
   const { $t } = useBiuI18n();
   const [keywordInput, setKeywordInput] = useState("");
@@ -36,7 +25,16 @@ export function QueryTableExample({ locale }: { locale?: BiuTableLocale }) {
     () => [
       { key: "id", title: "ID", dataIndex: "id", width: 80 },
       { key: "name", title: $t("名称"), dataIndex: "name", sortable: true },
-      { key: "category", title: $t("分类"), dataIndex: "category" },
+      {
+        key: "category",
+        title: $t("分类"),
+        dataIndex: "category",
+        filters: [
+          { label: $t("平台"), value: "platform" },
+          { label: $t("业务"), value: "business" },
+        ],
+        render: (value) => (value === "platform" ? $t("平台") : $t("业务")),
+      },
       {
         key: "state",
         title: $t("状态"),
@@ -50,31 +48,16 @@ export function QueryTableExample({ locale }: { locale?: BiuTableLocale }) {
     queryKey: ["demo", "table-capabilities", mode],
     params,
     initialPagination: { pageSize: 5 },
-    queryFn: async ({ pagination, signal }) => {
-      await waitForQuery(signal);
-      if (mode === "error") throw new Error($t("模拟接口返回 500"));
-      const allItems = Array.from({ length: 17 }, (_, index) => ({
-        id: index + 1,
-        name: `Query Row ${index + 1}`,
-        category: index % 2 ? "business" : "platform",
-        state: "ready",
-      }));
-      const items = allItems.filter((item) =>
-        params.keyword ? item.name.toLowerCase().includes(params.keyword.toLowerCase()) : true,
-      );
-      const start = (pagination.current - 1) * pagination.pageSize;
-      const page = items.slice(start, start + pagination.pageSize);
-      return mode === "legacy"
-        ? { results: page, pagination: { totalResult: items.length } }
-        : { data: { items: page, total: items.length } };
-    },
+    queryFn: (context) => queryShowcaseRows(context, mode, $t("模拟接口返回 500")),
   });
 
   return (
     <CapabilityGrid>
       <CapabilityCard
         title={$t("useQueryTable 查询示例")}
-        description={$t("查询状态、取消、重试和响应归一化都在同一个 Table 能力页中展示。")}
+        description={$t(
+          "切到第 2 页后，按名称排序、筛选分类或更改关键词。查询会回到第 1 页，并在全部匹配记录中排序后分页。",
+        )}
       >
         <Stack align={"center"} gap={10} wrap="wrap">
           <TextField
@@ -106,7 +89,7 @@ export function QueryTableExample({ locale }: { locale?: BiuTableLocale }) {
           </Button>
         </Stack>
         <Stack direction="column" style={{ marginTop: 12 }}>
-          <Table<QueryRow> columns={columns} locale={locale} {...table.tableProps} />
+          <Table<QueryRow> rowKey="id" columns={columns} locale={locale} {...table.tableProps} />
         </Stack>
         <CapabilityActions>
           <Button
@@ -130,7 +113,7 @@ export function QueryTableExample({ locale }: { locale?: BiuTableLocale }) {
           >
             {$t("取消请求")}
           </Button>
-          <span>
+          <span role="status">
             {table.isFetching
               ? $t("查询中…")
               : $t("当前 {current} 页，共 {total} 条", {
@@ -153,7 +136,23 @@ export function QueryTableExample({ locale }: { locale?: BiuTableLocale }) {
         <dl>
           <div>
             <dt>queryKey</dt>
-            <dd>{JSON.stringify(["demo", "table-capabilities", mode])}</dd>
+            <dd>
+              {JSON.stringify([
+                "demo",
+                "table-capabilities",
+                mode,
+                table.pagination.current,
+                table.pagination.pageSize,
+              ])}
+            </dd>
+          </div>
+          <div>
+            <dt>sorter</dt>
+            <dd>{JSON.stringify(table.sorter) ?? $t("（空）")}</dd>
+          </div>
+          <div>
+            <dt>filters</dt>
+            <dd>{JSON.stringify(table.filters)}</dd>
           </div>
           <div>
             <dt>{$t("参数")}</dt>

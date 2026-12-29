@@ -30,7 +30,13 @@ import type {
   MenuNode,
   RouteEntry,
 } from "./types.js";
-import { FallbackLayout, defaultHomeMenu, isEmbeddedApp, menuForPath } from "./runtime-shell-helpers.js";
+import {
+  FallbackLayout,
+  defaultHomeMenu,
+  isEmbeddedApp,
+  localPageLoader,
+  menuForPath,
+} from "./runtime-shell-helpers.js";
 import { useRuntimeShellState } from "./use-runtime-shell-state.js";
 export * from "./public.js";
 
@@ -47,7 +53,7 @@ export function BiuShell({ config }: { config: BiuRuntimeConfig }) {
     (node?: MenuNode) => {
       if (
         !node ||
-        (!config.pageRegistry[node.code] && node.target !== "APP") ||
+        (!localPageLoader(config, node) && node.target !== "APP") ||
         !config.routes.some((route) => route.code === node.code && route.keepAlive === true)
       )
         return;
@@ -121,7 +127,7 @@ export function BiuShell({ config }: { config: BiuRuntimeConfig }) {
     () => findMenuTrailByKey(menus, selected ? menuNodeKey(selected) : undefined),
     [menus, selected],
   );
-  const loader = selected ? config.pageRegistry[selected.code] : undefined;
+  const loader = selected ? localPageLoader(config, selected) : undefined;
   const isReactFramework = !config.framework || config.framework === "react";
   const Page = useMemo(
     () =>
@@ -408,34 +414,28 @@ export function BiuShell({ config }: { config: BiuRuntimeConfig }) {
     );
   };
 
+  const applyTabClosure = (next: MenuNode[], fallback?: MenuNode) => {
+    // BEFORE can veto the fallback navigation. Keep history, cached pages
+    // and refresh keys intact until the route change is accepted.
+    if (fallback && !navigateByNode(fallback, { replace: true })) return;
+    const retainedKeys = new Set(next.map(menuNodeKey));
+    startTransition(() => {
+      setHistory(next);
+      setKeptAlivePages((current) => current.filter((item) => retainedKeys.has(menuNodeKey(item))));
+      setPageRefreshKeys((current) =>
+        Object.fromEntries(Object.entries(current).filter(([key]) => retainedKeys.has(key))),
+      );
+    });
+  };
+
   const closeTab = (node: MenuNode) => {
     const key = menuNodeKey(node);
     if (key === defaultHomeKey) return;
     const index = history.findIndex((item) => menuNodeKey(item) === key);
+    if (index < 0) return;
     const next = ensureDefaultHome(history.filter((item) => menuNodeKey(item) !== key));
-    setHistory(next);
-    if (key !== (selected ? menuNodeKey(selected) : undefined)) {
-      setKeptAlivePages((current) => current.filter((item) => menuNodeKey(item) !== key));
-      setPageRefreshKeys((current) => {
-        const remaining = { ...current };
-        delete remaining[key];
-        return remaining;
-      });
-      return;
-    }
-    const fallback = next[Math.max(0, index - 1)] ?? next[0];
-    if (fallback) navigateByNode(fallback, { replace: true });
-    else {
-      setSelectedCode(undefined);
-      setCurrentPath("/");
-      window.history.replaceState({}, "", "/");
-    }
-    setKeptAlivePages((current) => current.filter((item) => menuNodeKey(item) !== key));
-    setPageRefreshKeys((current) => {
-      const remaining = { ...current };
-      delete remaining[key];
-      return remaining;
-    });
+    const fallback = selected && menuNodeKey(selected) === key ? (next[Math.max(0, index - 1)] ?? next[0]) : undefined;
+    applyTabClosure(next, fallback);
   };
 
   const closeTabs = (action: "LEFT" | "RIGHT" | "OTHERS" | "ALL", node: MenuNode) => {
@@ -451,21 +451,8 @@ export function BiuShell({ config }: { config: BiuRuntimeConfig }) {
             ? currentHistory.filter((item) => menuNodeKey(item) === key)
             : [],
     );
-    setHistory(next);
-    const retainedKeys = new Set(next.map(menuNodeKey));
-    if (!selected || !retainedKeys.has(menuNodeKey(selected))) {
-      const fallback = next[next.length - 1];
-      if (fallback) navigateByNode(fallback, { replace: true });
-      else {
-        setSelectedCode(undefined);
-        setCurrentPath("/");
-        window.history.replaceState({}, "", "/");
-      }
-    }
-    setKeptAlivePages((current) => current.filter((item) => retainedKeys.has(menuNodeKey(item))));
-    setPageRefreshKeys((current) =>
-      Object.fromEntries(Object.entries(current).filter(([key]) => retainedKeys.has(key))),
-    );
+    const keepSelected = selected && next.some((item) => menuNodeKey(item) === menuNodeKey(selected));
+    applyTabClosure(next, keepSelected ? undefined : next.at(-1));
   };
 
   const reorderTabs = (fromKey: string, toKey: string, position: "BEFORE" | "AFTER" = "BEFORE") => {
@@ -507,7 +494,7 @@ export function BiuShell({ config }: { config: BiuRuntimeConfig }) {
     [config.routes],
   );
   const isKeepAliveRoute = (node: MenuNode) =>
-    keepAliveCodes.has(node.code) && (node.target === "APP" || Boolean(config.pageRegistry[node.code]));
+    keepAliveCodes.has(node.code) && (node.target === "APP" || Boolean(localPageLoader(config, node)));
   const availableMenuKeys = useMemo(() => new Set(flattenMenus(menus).map(menuNodeKey)), [menus]);
   const keepAliveNodes = useMemo(() => {
     const nodes = new Map<string, MenuNode>();

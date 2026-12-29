@@ -5,11 +5,13 @@ import { CircleHelp } from "@biugle/icons";
 import { useBiuFormLocale } from "./context.js";
 import type { BiuFormLocale, BiuFormLocaleTextOverrides } from "../locale/index.js";
 import {
+  get,
   useFieldArray,
-  useFormContext,
+  useFormState,
   type Control,
   type FieldArray,
   type FieldArrayPath,
+  type FieldPath,
   type FieldValues,
   type UseFieldArrayProps,
 } from "react-hook-form";
@@ -149,9 +151,9 @@ export function List<TFieldValues extends FieldValues, TFieldArrayName extends F
   const resolvedRemoveText = removeText ?? text["删除"];
   const resolvedSortLabel = sortLabel ?? text["排序"];
   const resolvedOperationLabel = operationLabel ?? text["操作"];
-  const form = useFormContext<TFieldValues>();
+  const { errors } = useFormState({ control, name: name as FieldPath<TFieldValues> });
   const fieldArray = useFieldArray<TFieldValues, TFieldArrayName>({
-    control: control ?? form.control,
+    control,
     name,
     rules,
   });
@@ -181,8 +183,11 @@ export function List<TFieldValues extends FieldValues, TFieldArrayName extends F
       else fieldArray.insert(index, nextValue);
     },
     remove: (index) => {
-      if (fieldArray.fields.length <= normalizedMinRows) return;
-      fieldArray.remove(index);
+      const indexes = Array.isArray(index) ? [...new Set(index)] : [index];
+      const count = fieldArray.fields.length;
+      if (!indexes.length || count - indexes.length < normalizedMinRows) return;
+      if (indexes.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) return;
+      fieldArray.remove(indexes);
     },
     move: (from, to) => {
       if (from === to || from < 0 || to < 0 || from >= fieldArray.fields.length || to >= fieldArray.fields.length)
@@ -192,7 +197,6 @@ export function List<TFieldValues extends FieldValues, TFieldArrayName extends F
     },
     replace: (values) => fieldArray.replace(values as Array<FieldArray<TFieldValues, TFieldArrayName>>),
   };
-  const errors = (form.formState.errors as Record<string, unknown>)[String(name)];
   const canAdd = fields.length < normalizedMaxRows;
   const canRemove = fields.length > normalizedMinRows;
   const handleDragStart = (event: React.DragEvent<HTMLDivElement>, index: number) => {
@@ -375,7 +379,7 @@ export function List<TFieldValues extends FieldValues, TFieldArrayName extends F
     >
       {children
         ? children(fields, operations, {
-            errors,
+            errors: get(errors, name),
             canAdd,
             canRemove,
             minRows: normalizedMinRows,

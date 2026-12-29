@@ -30,6 +30,8 @@ console.log(i18n.$t("问候"));
 
 Keep application resources in the application or data layer; this package provides the reusable i18n contract and runtime.
 
+When `storageKey` is configured and the browser denies storage access, locale changes and subscriber notifications continue in memory. Translation and interpolation lookups accept only the resource's and parameter object's own entries. Missing placeholders remain visible for the caller to fill.
+
 See the data contracts in https://github.com/biugle/biu/blob/main/docs/data-contracts.md.
 
 ## License

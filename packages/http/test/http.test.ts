@@ -74,6 +74,40 @@ test("stable request serialization handles circular arrays and shared values", (
   assert.equal(stableSerialize(nested), '{"items":[[Circular]]}');
 });
 
+test("URLSearchParams retain repeated fields and order in query and form cancellation keys", async () => {
+  for (const method of ["get", "post"] as const) {
+    const client = new XHttpClass({}, { adapter: adapter("ok") });
+    const first = client[method]("/search", new URLSearchParams("tag=a&tag=b"));
+    const reversed = client[method]("/search", new URLSearchParams("tag=b&tag=a"));
+    const duplicate = client[method]("/search", new URLSearchParams("tag=a&tag=b"));
+    const [replaced, ...results] = await Promise.allSettled([first, reversed, duplicate]);
+    assert.ok(replaced.status === "rejected" && client.isCancel(replaced.reason));
+    assert.deepEqual(results, [
+      { status: "fulfilled", value: "ok" },
+      { status: "fulfilled", value: "ok" },
+    ]);
+  }
+});
+
+test("pre-cancelled requests never displace a pending request, including in-place signal overrides", async () => {
+  const aborted = AbortSignal.abort("cancelled");
+  const client = new XHttpClass(
+    {
+      setRequestHeaders(config) {
+        if (config.overrideSignal) config.signal = aborted;
+        return config;
+      },
+    },
+    { adapter: adapter("ok") },
+  );
+  const pending = client.get("/search");
+  const fromCaller = client.get("/search", {}, { signal: aborted });
+  const fromHook = client.get("/search", {}, { overrideSignal: true });
+  const [result, ...cancelled] = await Promise.allSettled([pending, fromCaller, fromHook]);
+  assert.deepEqual(result, { status: "fulfilled", value: "ok" });
+  for (const item of cancelled) assert.ok(item.status === "rejected" && client.isCancel(item.reason));
+});
+
 test("binary request bodies use object identity while repeated objects still deduplicate", async () => {
   const bodyFactories = [
     (value: string) => {

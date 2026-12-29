@@ -7,6 +7,13 @@ export function isEmbeddedApp(config: BiuRuntimeConfig) {
   return config.projectType === "APP" && typeof window !== "undefined" && window.parent !== window;
 }
 
+// A Portal can have a local page and a remote APP with the same Code.
+// Standalone APPs, in contrast, register their own APP-target pages locally.
+export function localPageLoader(config: BiuRuntimeConfig, node: MenuNode) {
+  if (config.projectType === "PORTAL" && node.target === "APP") return undefined;
+  return Object.hasOwn(config.pageRegistry, node.code) ? config.pageRegistry[node.code] : undefined;
+}
+
 export function FallbackLayout({ children }: LayoutContentProps) {
   return <div className="biu-fallback-layout">{children}</div>;
 }

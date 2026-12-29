@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import type { Row, EditableDemoRow } from "./types.js";
+import type { Row, EditableDemoRow, QueryRow } from "./types.js";
 export const rows: Row[] = [
   { id: 1, name: "LayoutFrame", owner: "Foundation", status: "ready", version: "0.1.0" },
   { id: 2, name: "Form.Item", owner: "Form", status: "ready", version: "0.1.0" },
@@ -30,3 +30,10 @@ export function createEditableRows(): EditableDemoRow[] {
     },
   ];
 }
+
+export const queryRows: QueryRow[] = Array.from({ length: 17 }, (_, index) => ({
+  id: index + 1,
+  name: `Query Row ${index + 1}`,
+  category: index % 2 ? "business" : "platform",
+  state: "ready",
+}));

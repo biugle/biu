@@ -13,9 +13,13 @@
 
 ## Build and quality
 
+`pnpm verify:docs` checks local Markdown links, images, anchors and bilingual document pairs. `pnpm verify:build-budget` checks HTML entries, both manifests, lazy assets, iframe targets and gzip budgets across six Demos. Both run in `pnpm verify`.
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm verify
+pnpm exec playwright install --only-shell chromium
+pnpm verify:browser
 pnpm --filter <project> biu build --env prod
 ```
 

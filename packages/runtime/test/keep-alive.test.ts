@@ -4,9 +4,16 @@ import { act, createElement, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { i18n } from "@biugle/biu-i18n";
-import { useBiuAuthStore, useBiuMenuStore, useBiuPreferenceStore } from "@biugle/biu-store";
+import {
+  readBiuTabSession,
+  useBiuAuthStore,
+  useBiuMenuStore,
+  useBiuPreferenceStore,
+  writeBiuTabSession,
+} from "@biugle/biu-store";
 import {
   BiuShell,
+  htmlAdapter,
   useBiuContext,
   type BiuContextValue,
   type BiuRuntimeConfig,
@@ -31,6 +38,7 @@ function mountKeepAliveShell(keepAlive: boolean, remote = false) {
   const renders = { PageA: 0, PageB: 0 };
   const remoteLifecycle: string[] = [];
   let context!: BiuContextValue;
+  let layout!: LayoutContentProps;
   let closeTab: (code: string) => void = () => undefined;
   let refreshTab: (code: string) => void = () => undefined;
 
@@ -61,7 +69,9 @@ function mountKeepAliveShell(keepAlive: boolean, remote = false) {
     return createElement("output", { "data-page": "PageB" }, "Page B");
   }
 
-  function Layout({ children, history, onCloseTab, onRefreshTab }: LayoutContentProps) {
+  function Layout(props: LayoutContentProps) {
+    layout = props;
+    const { children, history, onCloseTab, onRefreshTab } = props;
     context = useBiuContext();
     closeTab = (code) => {
       const node = history.find((item) => item.code === code);
@@ -120,6 +130,7 @@ function mountKeepAliveShell(keepAlive: boolean, remote = false) {
   return {
     config,
     context: () => context,
+    layout: () => layout,
     mounts,
     unmounts,
     renders,
@@ -164,6 +175,193 @@ function mountKeepAliveShell(keepAlive: boolean, remote = false) {
     },
   };
 }
+
+for (const framework of ["react", "html"]) {
+  test(`standalone ${framework} APP keeps its local page instead of opening a remote frame`, async () => {
+    const fixture = mountKeepAliveShell(true);
+    const { config, dom } = fixture;
+    config.projectType = "APP";
+    config.routes = config.routes.map((route) => ({ ...route, target: "APP", source: "APP" }));
+    config.fallbackMenus = config.fallbackMenus!.map((node) => ({ ...node, target: "APP" }));
+    config.framework = framework;
+    if (framework === "html") {
+      config.pageAdapter = htmlAdapter;
+      config.pageRegistry = {
+        PageA: async () => ({ default: '<input data-page="PageA">' }),
+        PageB: async () => ({ default: '<output data-page="PageB">Page B</output>' }),
+      };
+    }
+    try {
+      await fixture.mount();
+      const page = dom.window.document.querySelector('[data-page="PageA"]');
+      assert.ok(page);
+      await fixture.navigate("/PageB");
+      assert.ok(dom.window.document.querySelector('[data-page="PageB"]'));
+      await fixture.navigate("/PageA");
+      assert.equal(dom.window.document.querySelector('[data-page="PageA"]'), page);
+      assert.deepEqual(fixture.remoteLifecycle, []);
+    } finally {
+      await fixture.close();
+    }
+  });
+}
+
+for (const keepAlive of [false, true]) {
+  test(`Portal resolves same-code local and remote menu targets with keepAlive=${keepAlive}`, async () => {
+    const fixture = mountKeepAliveShell(keepAlive, true);
+    const { config, dom } = fixture;
+    config.routes = [{ code: "Dashboard", type: "MENU", target: "PORTAL", source: "PORTAL", keepAlive }];
+    config.pageRegistry = {
+      Dashboard: async () => ({ default: () => createElement("output", { "data-local": "Dashboard" }) }),
+    };
+    config.fallbackMenus = [
+      { code: "Local", type: "DIRECTORY", children: [{ code: "Dashboard", type: "MENU", target: "PORTAL" }] },
+      {
+        code: "Remote",
+        type: "DIRECTORY",
+        children: [{ code: "Dashboard", type: "MENU", target: "APP", appId: "ChildTest" }],
+      },
+    ];
+    dom.window.history.replaceState({}, "", "/Local/Dashboard");
+    try {
+      await fixture.mount();
+      const local = dom.window.document.querySelector('[data-local="Dashboard"]');
+      assert.ok(local);
+      await fixture.navigate("/Remote/Dashboard");
+      assert.equal(fixture.context().currentTarget, "APP");
+      const iframe = dom.window.document.querySelector("iframe");
+      assert.ok(iframe);
+      assert.equal(new URL(iframe.src).origin, "https://child.example.test");
+      assert.equal(dom.window.document.querySelectorAll('[data-local="Dashboard"]').length, keepAlive ? 1 : 0);
+      await fixture.back();
+      assert.equal(fixture.context().currentTarget, "PORTAL");
+      assert.equal(dom.window.document.querySelector("iframe"), keepAlive ? iframe : null);
+      const returned = dom.window.document.querySelector('[data-local="Dashboard"]');
+      assert.ok(returned);
+      assert.equal(returned === local, keepAlive);
+    } finally {
+      await fixture.close();
+    }
+  });
+}
+
+test("switching environments restores each tab session before persisting the new selection", async () => {
+  const fixture = mountKeepAliveShell(true);
+  const localScope = "KeepAliveTest:local";
+  const testScope = "KeepAliveTest:test";
+  try {
+    await fixture.mount();
+    writeBiuTabSession(testScope, { keys: ["PageB"], selectedKey: "PageB" });
+    await act(async () => {
+      fixture.root.render(createElement(BiuShell, { config: { ...fixture.config, environment: "test" } }));
+    });
+    assert.deepEqual(readBiuTabSession(testScope), {
+      keys: ["__BIU_DEFAULT_HOME__", "PageB", "PageA"],
+      selectedKey: "PageA",
+    });
+    await fixture.rerender();
+    assert.deepEqual(readBiuTabSession(localScope), {
+      keys: ["__BIU_DEFAULT_HOME__", "PageA"],
+      selectedKey: "PageA",
+    });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("browser back reopens a closed tab with a fresh instance and resets the outgoing layout", async () => {
+  const fixture = mountKeepAliveShell(true);
+  try {
+    await fixture.mount();
+    await fixture.navigate("/PageB");
+    await act(async () => {
+      fixture.closeTab("PageA");
+      fixture.context().setLayoutOverrides({ hideSidebar: true });
+    });
+    assert.equal(fixture.context().layoutOverrides.hideSidebar, true);
+    assert.equal(fixture.unmounts.PageA, 1);
+    await fixture.back();
+    assert.deepEqual(fixture.context().layoutOverrides, {});
+    assert.equal(fixture.context().currentCode, "PageA");
+    assert.equal(fixture.mounts.PageA, 2);
+    assert.deepEqual(
+      fixture.layout().history.map((tab) => tab.code),
+      ["__BIU_DEFAULT_HOME__", "PageB", "PageA"],
+    );
+  } finally {
+    await fixture.close();
+  }
+});
+
+for (const multiple of [false, true]) {
+  test(`a cancelled navigation preserves tabs and page state on ${multiple ? "bulk" : "single"} close`, async () => {
+    const fixture = mountKeepAliveShell(true);
+    let allow = false;
+    fixture.config.lifecycle = { onNavigation: ({ phase, to }) => phase !== "BEFORE" || to.path !== "/" || allow };
+    try {
+      await fixture.mount();
+      await act(async () => fixture.refreshTab("PageA"));
+      const { history, onCloseTabs } = fixture.layout();
+      const close = () => (multiple ? onCloseTabs?.("ALL", history.at(-1)!) : fixture.closeTab("PageA"));
+      await act(async () => close());
+      assert.equal(fixture.context().currentCode, "PageA");
+      assert.deepEqual(fixture.layout().history, history);
+      assert.equal(fixture.mounts.PageA, 2);
+      allow = true;
+      await act(async () => close());
+      assert.equal(fixture.context().currentPath, "/");
+      assert.deepEqual(
+        fixture.layout().history.map((tab) => tab.code),
+        ["__BIU_DEFAULT_HOME__"],
+      );
+      assert.equal(fixture.unmounts.PageA, 2);
+    } finally {
+      await fixture.close();
+    }
+  });
+}
+
+test("inactive cached iframes cannot mask the current route or clear another frame's mask", async () => {
+  const fixture = mountKeepAliveShell(true, true);
+  const { config, dom } = fixture;
+  config.routes[1] = { ...config.routes[0]!, code: "PageB" };
+  config.fallbackMenus![1] = { ...config.fallbackMenus![0]!, code: "PageB", path: "/PageB" };
+  config.pageRegistry = {};
+  const report = async (code: string, open: boolean) => {
+    const frame = dom.window.document.querySelector<HTMLIFrameElement>(`[data-biu-remote-keepalive="${code}"] iframe`);
+    assert.ok(frame?.contentWindow);
+    await act(async () => {
+      dom.window.dispatchEvent(
+        new dom.window.MessageEvent("message", {
+          origin: "https://child.example.test",
+          source: frame.contentWindow,
+          data: {
+            CHANNEL: "BIU",
+            TYPE: "UI_OVERLAY_STATE",
+            APP_ID: "ChildTest",
+            PAYLOAD: { ID: code, SCOPE: "HOST_CHROME", MODE: "WORKSPACE", OPEN: open },
+          },
+        }),
+      );
+    });
+  };
+  try {
+    await fixture.mount();
+    await report("PageA", true);
+    assert.equal(fixture.layout().overlay?.ACTIVE, true);
+    await fixture.navigate("/PageB");
+    assert.equal(fixture.layout().overlay, undefined);
+    await report("PageA", true);
+    assert.equal(fixture.layout().overlay, undefined);
+    await report("PageB", true);
+    await report("PageA", false);
+    assert.equal(fixture.layout().overlay?.ACTIVE, true);
+    await act(async () => fixture.closeTab("PageA"));
+    assert.equal(fixture.layout().overlay?.ACTIVE, true);
+  } finally {
+    await fixture.close();
+  }
+});
 
 test("route keepAlive defaults off and keeps an opted-in page instance mounted", async () => {
   const ordinary = mountKeepAliveShell(false);

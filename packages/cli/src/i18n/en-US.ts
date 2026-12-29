@@ -64,6 +64,8 @@ export const messages: Record<MessageKey, string> = {
     "APP mode (1=sidebar, 2=blank, 3=dashboard, 4=mobile, 5=Custom React):",
   "初始化完成，请分别进入生成的项目执行 pnpm install 和 pnpm start。":
     "Setup complete. Enter each generated project and run pnpm install then pnpm start.",
+  "构建阶段的菜单与权限接口必须配置绝对 HTTP(S) 地址":
+    "Menu and permission endpoints must use absolute HTTP(S) URLs at build time",
   菜单接口响应格式错误: "Invalid menu API response format",
   "提交前会由 Husky 调用 lint-staged 执行 ESLint 和 Prettier；CI 或发布前使用 pnpm check、pnpm lint 和 pnpm format:check。":
     "Husky runs lint-staged with ESLint and Prettier before commits; run pnpm check, pnpm lint and pnpm format:check in CI or before release.",

@@ -213,7 +213,7 @@ ${
     if (projectType !== "PORTAL" || projectOptions.menuSource === "LOCAL") return "  menu: { fallback: true },\n";
     return environment === "local"
       ? "  menu: { fallback: true },\n"
-      : '  menu: { portalTreeUrl: "/api/menu/portal-tree", fallback: false },\n';
+      : `  // ${t("构建阶段的菜单与权限接口必须配置绝对 HTTP(S) 地址")}\n  menu: { portalTreeUrl: "/api/menu/portal-tree", fallback: false },\n`;
   };
   const environmentConfigs: Record<string, string> = {
     local: `import type { BiuEnvironmentConfig } from "@biugle/biu-cli";
@@ -475,7 +475,7 @@ ${t(
   '多语言由 Biu 基座提供；React 页面使用 useBiuI18n().$t("中文 key")，非 Hook 工具使用 @biugle/biu-runtime 的 i18n.$t()。业务项目只配置 localeUrl 或 locale 资源，不重复创建基座 i18n。',
 )}
 
-${t("跨应用共享组件、hooks、工具和类型使用 workspace package；业务页面不得覆盖 .biu-* 基座样式。")}
+${projectOptions.menuSource === "REMOTE" ? `${t("构建阶段的菜单与权限接口必须配置绝对 HTTP(S) 地址")}\n\n` : ""}${t("跨应用共享组件、hooks、工具和类型使用 workspace package；业务页面不得覆盖 .biu-* 基座样式。")}
 
 ${t(
   "提交前会由 Husky 调用 lint-staged 执行 ESLint 和 Prettier；CI 或发布前使用 pnpm check、pnpm lint 和 pnpm format:check。",

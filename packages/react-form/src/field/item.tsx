@@ -105,7 +105,7 @@ export function Item<T extends FieldValues, N extends FieldPath<T>>({
                 readOnly: scope.readOnly,
                 "aria-invalid": Boolean(fieldState.error),
                 "aria-required": Boolean(required || fieldRules?.required),
-                "aria-describedby": message ? helpId : undefined,
+                "aria-describedby": !noStyle && message ? helpId : undefined,
               },
               fieldState,
               formState: form.formState,

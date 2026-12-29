@@ -83,6 +83,12 @@ An explicitly chosen `custom` preset retains its application-owned layout in pro
 
 ## Generated files and troubleshooting
 
+CLI discovery sends the project locale on menu, directory and permission requests. It calls `normalizeBiuLocale` with the configured locales, using built-in Chinese and English when the list is empty or omitted. Other query parameters are preserved. The `--lang` option controls CLI messages.
+
+Metadata follows the full menu hierarchy. Permissions accept a `permissionCode` or a complete `menuKey` such as `North/PageA`. Only `MENU` nodes select pages. A directory with the same Code cannot select a page on its own. With only a permission endpoint configured, `discoverProject().menus` contains the filtered tree and `fallbackMenus` retains the original local tree.
+
+**Upgrade note** A configured `permissionCodesUrl` must succeed and return a valid response for normal discovery, even with `menu.fallback: true`. Configure absolute HTTP(S) endpoints for the CLI. An explicit `--all` diagnostic run can continue without permissions if fallback is enabled. Runtime still checks permissions in the browser. Business authorization belongs on the server.
+
 - Components and Table root, `/ui` and `/pro` imports all resolve to the project foundation snapshot, keeping development isolated from workspace rebuilds. The installation gate compiles `/pro` in real generated pages as well as checking Node imports.
 - `.biu/generated/` holds generated entries and routes. `.biu/foundation/` holds the project snapshot of compiled foundation packages; it is refreshed on startup/build.
 - Development output uses `.biu/dev/` and leaves production `dist/` intact. The dev server serves `/manifest/routes.json` as uncached JSON for the Runtime update baseline, before its SPA fallback. Keep `.biu/` and `dist/` out of Git.

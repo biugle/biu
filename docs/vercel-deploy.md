@@ -85,11 +85,11 @@ Portal A/B 当前生产配置已经使用正式域名：
 
 仓库根目录已有 `vercel.json`，提供 SPA 深层路径回退，无需为六个 Project 重复创建配置文件。
 
-SPA 回退先检查静态文件，只把不带文件扩展名的路径回退到 `index.html`。缺失的带扩展名资源明确返回带 `no-store` 的 404，不会把 HTML 当成脚本或样式返回。根首页和 SPA 页面使用 `no-cache, no-store, must-revalidate`，每次重新进入都能拿到当前构建入口；带内容哈希的现存资源仍可按文件名缓存。
+首条规则为 `/`、`/index.html`、`/manifest/index.json` 与 `/manifest/routes.json` 设置 `no-cache, no-store, must-revalidate` 并继续匹配。随后优先服务现有文件，仅把无扩展名的页面路径回退到首页。缺失脚本、样式和清单返回带 `no-store` 的 404。内容哈希资源仍按文件名缓存。部署时应在最终域名验证这些响应头，CDN 可能另有策略。
 
 Runtime 对明确的动态模块/chunk 加载错误会按“页面 + 资源”在 `sessionStorage` 中记录 10 分钟冷却，并自动刷新一次；同一失败重复出现或浏览器阻止访问 `sessionStorage` 时显示错误说明和手动刷新入口。普通业务异常（例如普通 `.reduce` 错误）不会触发自动刷新。`pnpm verify:vercel-routing` 会检查静态文件优先、缺失资源 404、入口不缓存等关键规则。
 
-2026-10-25 在线检查发现当时的生产配置尚未应用这项修正；本文未记录后续生产部署的复验证据：`/b46ebfbd.js` 返回 HTTP 200、`text/html`、`Content-Disposition: index.html`，响应允许本地缓存 4 小时；当时入口引用的是其他哈希脚本。哈希避免不同内容争用同一个 URL，但不能让旧部署的 lazy chunk 在新部署后继续存在。仓库没有配置 Vercel 原生 Git 部署保留旧版本产物的机制；部署仓库中的 `vercel.json` 后，需在线确认旧 hash 和任意不存在的 `.js` 都返回 `no-store` 404，而有效 JS 仍返回 JavaScript MIME，并验证长时间打开的页面能显示刷新提示。
+旧资源 `/b46ebfbd.js` 曾返回 200 HTML。每次发布后复验旧资源 404、当前 JS 的 MIME、深链接和清单。构建清单的 `buildId` 应在同一站点的两份清单中一致。哈希无法保留旧文件，长期打开页面的刷新提示仍需跨部署验证。最近实测见[交付审计](final-delivery-review.md)。
 
 ## 日常部署
 

@@ -28,7 +28,9 @@ handle.refresh();
 handle.destroy();
 ```
 
-The target is made `position: relative` only when it is statically positioned, the watermark has `pointer-events: none`, and the original inline position is restored on `destroy`. Text, font family and color are escaped before being embedded in the SVG data URI. When `observeTamper` is enabled, the helper watches the watermark layer and restores removed or changed layer attributes with a throttled refresh. A logger can call `handle.refresh()` from its `onConsoleOpen` or `onWatermarkRefresh` callback without creating a package dependency cycle.
+The target is made `position: relative` only when it is statically positioned. The watermark has `pointer-events: none`. Destroying the last layer restores the original inline position if the host has kept the helper's positioning. Text, font family and color are escaped before being embedded in the SVG data URI.
+
+When `observeTamper` is enabled, the helper watches the layer and its direct attachment to the target. It restores the layer, its managed styles, class, `aria-hidden` and `data-biu-component` on a throttled refresh. `handle.update()` can change observation and throttling at runtime. Disabling observation or calling `destroy()` cancels pending refreshes. A logger can call `handle.refresh()` from its `onConsoleOpen` or `onWatermarkRefresh` callback without creating a package dependency cycle.
 
 Standalone `createWatermark` defaults to `text="Biu"`, `color="#64748b"`, `opacity=0.16`, `fontSize=14`, `fontFamily="Arial, sans-serif"`, `rotate=-22`, `gap=[100,80]`, `offset=[0,0]` and `zIndex=10`. Opacity is clamped to 0..1 and font size to at least 8px. The creation-time `refreshThrottleMs` defaults to 500ms with a 100ms minimum. These are package defaults; the official Preset can supply application-specific text.
 

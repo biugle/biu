@@ -12,13 +12,20 @@ const watermark = createWatermark(document.querySelector<HTMLElement>("#workspac
   gap: [120, 90],
 });
 
-watermark.update({ text: "已更新" });
+watermark.update({ text: "已更新", observeTamper: true, refreshThrottleMs: 500 });
+watermark.refresh();
 watermark.destroy();
 ```
 
-可配置 `color`、`opacity`、`fontSize`、`fontFamily`、`rotate`、`gap`、`offset`、`zIndex` 和 `className`。组件会在需要时把 target 设为相对定位，水印层使用 `pointer-events: none`，销毁时恢复原始 inline position。
+可配置 `color`、`opacity`、`fontSize`、`fontFamily`、`rotate`、`gap`、`offset`、`zIndex` 和 `className`。水印使用目标所属文档创建，设有 `pointer-events: none` 和 `aria-hidden="true"`。容器为静态定位时，首层水印会将其改为相对定位。最后一层销毁时恢复原来的内联定位，并保留宿主后来设置的其他定位。
 
-独立 `createWatermark` 默认使用 `text="Biu"`、`color="#64748b"`、`opacity=0.16`、`fontSize=14`、`fontFamily="Arial, sans-serif"`、`rotate=-22`、`gap=[100,80]`、`offset=[0,0]` 和 `zIndex=10`。`opacity` 限制在 0..1，字号至少 8px；创建时的 `refreshThrottleMs` 默认 500ms，至少 100ms。这些是独立包默认值，官方 Preset 可根据应用名提供不同的 text。
+独立 `createWatermark` 默认使用 `text="Biu"`、`color="#64748b"`、`opacity=0.16`、`fontSize=14`、`fontFamily="Arial, sans-serif"`、`rotate=-22`、`gap=[100,80]`、`offset=[0,0]` 和 `zIndex=10`。透明度限制在 0 到 1，字号至少为 8px。
+
+## 自动恢复与销毁
+
+`observeTamper` 默认关闭。启用后，在支持 `MutationObserver` 的环境中，组件只观察目标的直接子节点和水印层自身的受管属性。水印被移走时会重新挂载。刷新会恢复类名、受管样式、`aria-hidden` 和 `data-biu-component`。业务子树的样式变动不会触发重绘。
+
+使用 `update()` 可在运行时调整观察开关和 `refreshThrottleMs`，默认间隔 500ms，至少 100ms。`refresh()` 会立即重绘。关闭观察或调用 `destroy()` 会取消尚未执行的恢复任务。销毁后调用 `update()`、`refresh()` 或再次销毁都不会重新挂载图层。
 
 ## 基座接入
 

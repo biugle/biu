@@ -146,6 +146,17 @@ pnpm verify
 
 `pnpm build:demo:all` 会先构建基础包，再构建六个 Demo；`pnpm build:demo:all:built` 只构建 Demo，供已由 `pnpm check` 构建基础包的 `pnpm verify` 复用。`examples/dev-demo` 的 `build:foundation` 也委托根工作区构建脚本，不再维护重复的包清单。
 
-手工验证 Portal A/B、React APP、Vue APP 的独立根地址、iframe 加载、主题/语言/时区/方向同步、Tabs 配置、Breadcrumb 配置、Sidebar 折叠、目录展开、多级菜单、菜单配置、新标签页、Drawer 遮罩、弹层边缘避障、iframe 点击关闭、登录/注册/首页/个人信息/修改密码 Demo 和 390px/大屏响应式。还要确认页面标题带门户/系统前缀、窄屏 Tabs 的路径省略和底部工具栏没有裁切。交付前清理 `.biu/`、`dist/`、日志、coverage、`.husky/_/`，只保留必要源码和 `.husky/pre-commit`。
+手工验证 Portal A/B、React APP、Vue APP 的独立根地址、iframe 加载、主题/语言/时区/方向同步、Tabs 配置、Breadcrumb 配置、Sidebar 折叠、目录展开、多级菜单、菜单配置、新标签页、Drawer 遮罩、弹层边缘避障、iframe 点击关闭、登录/注册/首页/个人信息/修改密码 Demo 和 390px/大屏响应式。还要确认页面标题带门户/系统前缀、窄屏 Tabs 的路径省略和底部工具栏没有裁切。清理历史产物前先停服，重建公共包并重启 Demo 后保留运行用的忽略快照。提交时排除 `.biu/`、`dist/`、日志、coverage 和 `.husky/_/`，保留源码 `.husky/pre-commit`。
 
 每次启动会从最新的 workspace foundation `dist` 刷新项目级 `.biu/foundation` 快照，不复用旧快照；因此修改 Runtime、Preset 或 Adapter 后只需重新构建并重启服务，不会把旧别名或旧 UI 带入验收。
+
+`pnpm verify:docs` 检查本地 Markdown 链接、图片、锚点和中英文文档配对。`pnpm verify:build-budget` 核对六个 Demo 的 HTML 入口、两份清单、懒加载文件、iframe 目标和 gzip 体积。两项均包含在 `pnpm verify` 中。
+
+在完整门禁或 `pnpm build:demo:all` 之后运行浏览器回归。仓库开发和测试建议使用最新 Node.js 22 LTS 补丁版本，jsdom 27 在 Node.js 22 上要求至少 22.12。CLI 对外声明的 Node.js 版本保持不变。
+
+```bash
+pnpm exec playwright install --only-shell chromium
+pnpm verify:browser
+```
+
+`verify:browser` 通过 Playwright 拦截请求，将六个域名分别映射到本地生产构建。它验证两个 Portal、React、Vue、HTML 和 Custom，包括 390px 表格、查询排序、列表校验、弹层、标签保活及 iframe 切换语言。浏览器异常、控制台错误或未匹配的资源请求会让测试失败。Pull Request CI 和手动验收工作流会安装 Chromium 并执行这一步。真实域名、HTTP 响应头、SSO 和网关仍需部署后检查。

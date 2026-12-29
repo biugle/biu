@@ -26,3 +26,7 @@ export function createDefaultFormValues(): FormValues {
     contacts: [{ value: "项目负责人", role: "产品负责人", enabled: true }],
   };
 }
+
+export const defaultTeam = {
+  team: { members: [{ name: "Alex" }, { name: "Robin" }, { name: "Sam" }, { name: "Lee" }] },
+};

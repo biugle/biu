@@ -36,6 +36,6 @@
 | [UI 交互映射](ui-comparison.md)                    | [UI interaction mapping](en/ui-comparison.md)                             |
 | [最终交付审计与优化清单](final-delivery-review.md) | [Delivery review and optimization checklist](en/final-delivery-review.md) |
 
-HTTP 的逐方法兼容映射另见 [ts-xhttp 兼容矩阵](http-compatibility-matrix.md)。
+HTTP 的逐方法兼容映射另见 [ts-xhttp 兼容矩阵](http-compatibility-matrix.md)和[英文版](en/http-compatibility-matrix.md)。
 
 综合规范、设计决策、组件/API 约束与浏览器回归只维护在[基座、组件与公共能力规范](biu-foundation-components-capabilities.md)；发布审计、当前验证结果和待办只维护在[最终交付审计](final-delivery-review.md)。原架构复审、实现对照表和干净验收的重复阶段记录已收敛到这些入口；不再维护 `docs/specs/` 或第二套评分、清理规则。

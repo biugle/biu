@@ -1,6 +1,7 @@
 import * as React from "react";
 import { type Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
+import { primaryPointerEvent } from "./pointer.js";
 import { Table, type Column } from "../../src/index.js";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
@@ -20,7 +21,7 @@ Object.assign(globalThis, {
   FocusEvent: dom.window.FocusEvent,
   KeyboardEvent: dom.window.KeyboardEvent,
   MouseEvent: dom.window.MouseEvent,
-  PointerEvent: dom.window.PointerEvent ?? dom.window.MouseEvent,
+  PointerEvent: primaryPointerEvent(dom.window.PointerEvent),
   Node: dom.window.Node,
   CustomEvent: dom.window.CustomEvent,
   MutationObserver: dom.window.MutationObserver,

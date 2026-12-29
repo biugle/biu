@@ -1,3 +1,5 @@
+import { normalizeBiuLocale } from "@biugle/biu-i18n";
+import { annotateMenuKeys, filterMenus, flattenMenus, mergeMenuMetadata } from "@biugle/biu-router";
 import { createRsbuild, type RsbuildInstance } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -112,9 +114,6 @@ function projectPackageVersion(projectRoot: string) {
   } catch {
     return undefined;
   }
-}
-function endpointPath(projectRoot: string, value: string) {
-  return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : projectPath(projectRoot, value);
 }
 export function normalizeEnvironment(value: string | undefined, fallback: BiuEnvironment = "local"): BiuEnvironment {
   const environment = value || fallback;
@@ -261,8 +260,13 @@ interface FetchResult<T> {
   value: T;
   loaded: boolean;
 }
-function withQuery(endpoint: string, query: Record<string, string | undefined>) {
-  const url = new URL(endpoint, "http://localhost");
+function menuUrl(endpoint: string, config: BiuConfig, query: Record<string, string | undefined> = {}) {
+  // The CLI has no browser origin. Leave relative URLs for the Runtime.
+  if (!/^https?:\/\//i.test(endpoint)) throw new Error(t("构建阶段的菜单与权限接口必须配置绝对 HTTP(S) 地址"));
+  const url = new URL(endpoint);
+  const supported = config.locales?.length ? config.locales.map((item) => item.code) : undefined;
+  url.searchParams.set("locale", normalizeBiuLocale(config.locale, supported));
+  if (config.portal?.code) url.searchParams.set("portalCode", config.portal.code);
   for (const [key, value] of Object.entries(query)) {
     if (value) url.searchParams.set(key, value);
   }
@@ -300,13 +304,12 @@ async function requestJson<T>(endpoint: string, headers?: Record<string, string>
     clearTimeout(timer);
   }
 }
-async function fetchMenuTree(projectRoot: string, config: BiuConfig): Promise<FetchResult<MenuNode[]>> {
+async function fetchMenuTree(config: BiuConfig): Promise<FetchResult<MenuNode[]>> {
   const endpoint = config.menu?.portalTreeUrl;
   if (!endpoint) return { value: [], loaded: false };
   try {
     const value = await requestJson<unknown>(
-      withQuery(endpointPath(projectRoot, endpoint), {
-        portalCode: config.portal?.code,
+      menuUrl(endpoint, config, {
         rootCode: config.portal?.menuRootCode ?? config.menu?.rootCode,
       }),
       config.menu?.headers,
@@ -314,7 +317,7 @@ async function fetchMenuTree(projectRoot: string, config: BiuConfig): Promise<Fe
     );
     const tree = validateCliMenuTree(value, "门户菜单接口");
     return {
-      value: await expandDirectoryTree(projectRoot, config, tree),
+      value: await expandDirectoryTree(config, tree),
       loaded: true,
     };
   } catch (reason) {
@@ -384,7 +387,6 @@ function validateCliMenuTree(value: unknown, source: string): MenuNode[] {
 }
 
 async function expandDirectoryTree(
-  projectRoot: string,
   config: BiuConfig,
   nodes: MenuNode[],
   visited = new Set<string>(),
@@ -398,7 +400,7 @@ async function expandDirectoryTree(
         node.children
           ? {
               ...node,
-              children: await expandDirectoryTree(projectRoot, config, node.children, visited),
+              children: await expandDirectoryTree(config, node.children, visited),
             }
           : node,
       );
@@ -407,8 +409,7 @@ async function expandDirectoryTree(
     visited.add(node.code);
     try {
       const value = await requestJson<unknown>(
-        withQuery(endpointPath(projectRoot, endpoint), {
-          portalCode: config.portal?.code,
+        menuUrl(endpoint, config, {
           directoryCode: node.code,
         }),
         config.menu?.headers,
@@ -417,7 +418,7 @@ async function expandDirectoryTree(
       const children = validateCliMenuTree(value, "目录菜单接口");
       result.push({
         ...node,
-        children: await expandDirectoryTree(projectRoot, config, children, visited),
+        children: await expandDirectoryTree(config, children, visited),
       });
     } catch (reason) {
       if (config.menu?.fallback === false) throw reason;
@@ -427,14 +428,12 @@ async function expandDirectoryTree(
   return result;
 }
 
-async function fetchPermissionCodes(projectRoot: string, config: BiuConfig): Promise<Set<string> | undefined> {
+async function fetchPermissionCodes(config: BiuConfig, all: boolean): Promise<Set<string> | undefined> {
   const endpoint = config.menu?.permissionCodesUrl;
   if (!endpoint) return undefined;
   try {
     const value = await requestJson<unknown>(
-      withQuery(endpointPath(projectRoot, endpoint), {
-        portalCode: config.portal?.code,
-      }),
+      menuUrl(endpoint, config),
       config.menu?.headers,
       config.menu?.requestTimeoutMs,
     );
@@ -442,42 +441,10 @@ async function fetchPermissionCodes(projectRoot: string, config: BiuConfig): Pro
       throw new Error(t("权限接口 Code 格式错误"));
     return new Set(value);
   } catch (reason) {
-    if (config.menu?.fallback === false) throw reason;
+    // Only explicit diagnostic builds can skip unavailable permissions.
+    if (!all || config.menu?.fallback === false) throw reason;
     return undefined;
   }
-}
-
-function filterCliMenus(nodes: MenuNode[], permissions?: Set<string>): MenuNode[] {
-  if (!permissions) return nodes;
-  return nodes.flatMap((node) => {
-    const children = filterCliMenus(node.children ?? [], permissions);
-    if (node.type === "DIRECTORY")
-      return children.length || !node.permissionCode || permissions.has(node.permissionCode)
-        ? [{ ...node, children }]
-        : [];
-    return !node.permissionCode || permissions.has(node.permissionCode) ? [{ ...node, children }] : [];
-  });
-}
-
-function mergeMenuMetadata(nodes: MenuNode[], fallback: MenuNode[]): MenuNode[] {
-  const fallbackMap = new Map(collectMenuNodes(fallback).map((node) => [node.code, node]));
-  return nodes.map((node) => {
-    const local = fallbackMap.get(node.code);
-    return {
-      ...local,
-      ...node,
-      children: node.children ? mergeMenuMetadata(node.children, fallback) : local?.children,
-    };
-  });
-}
-
-function collectMenuNodes(nodes: MenuNode[]): MenuNode[] {
-  return nodes.flatMap((node) => [node, ...collectMenuNodes(node.children ?? [])]);
-}
-
-function collectCodes(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item: any) => [item.code, item.permissionCode, ...collectCodes(item.children)]).filter(Boolean);
 }
 
 function menuCodeFor(value: string) {
@@ -613,18 +580,23 @@ export async function discoverProject(
     );
   }
   const routes = await loadRouteFiles(root, config);
-  const menuResult = await fetchMenuTree(root, config);
-  const permissionCodes = await fetchPermissionCodes(root, config);
+  const menuResult = await fetchMenuTree(config);
+  const permissionCodes = await fetchPermissionCodes(config, all);
   const localMenus = fallbackMenus(routes, config);
   const sourceMenus = menuResult.loaded ? mergeMenuMetadata(menuResult.value, localMenus) : localMenus;
-  const effectiveMenus = filterCliMenus(sourceMenus, permissionCodes);
+  const effectiveMenus = permissionCodes ? filterMenus(annotateMenuKeys(sourceMenus), permissionCodes) : sourceMenus;
   const localCodes = routes.map((route) => route.code);
-  const remoteCodes = collectCodes(effectiveMenus);
+  const remoteCodes = new Set<string>();
+  for (const node of flattenMenus(effectiveMenus)) {
+    if (node.type !== "MENU") continue;
+    remoteCodes.add(node.code);
+    if (node.permissionCode) remoteCodes.add(node.permissionCode);
+  }
   const selectedCodes = all
     ? localCodes
     : menuResult.loaded || permissionCodes !== undefined
       ? routes
-          .filter((route) => remoteCodes.includes(route.code) || remoteCodes.includes(route.permissionCode ?? ""))
+          .filter((route) => remoteCodes.has(route.code) || remoteCodes.has(route.permissionCode ?? ""))
           .map((route) => route.code)
       : localCodes;
   const homePage = homePageSource(root, config.framework);
@@ -632,7 +604,7 @@ export async function discoverProject(
     config,
     packageVersion: projectPackageVersion(root),
     routes,
-    menus: menuResult.loaded ? effectiveMenus : localMenus,
+    menus: effectiveMenus,
     fallbackMenus: localMenus,
     selectedCodes,
     homePage: homePage && existsSync(homePage) ? homePage : undefined,

@@ -24,7 +24,7 @@ logger.destroy();
 
 ```ts
 const logger = createLogger({
-  disableConsole: ["debug", "info"],
+  disableConsole: ["table"],
   detectConsoleOpen: true,
   onConsoleOpen: (event) => console.info("console signal", event.confidence),
   onWatermarkRefresh: () => watermark.refresh(),
@@ -32,10 +32,14 @@ const logger = createLogger({
 });
 ```
 
-Console replacement, DevTools detection and `debugger` are opt-in. Browsers expose no standard “DevTools opened” event, so detection is best effort and reports a method, confidence and timestamp. `debuggerMode` defaults to `off` and supports `off`, `on-open` and `interval`; `stop`/`destroy` clean up timers. `restoreConsole` and `destroy` restore every patched console method.
+Console guards, DevTools detection and debugger pauses are opt-in. Browsers expose no standard event for opening DevTools. Detection reports a best-effort signal with `method`, `confidence` and `detectedAt`. Leave `console.debug` available for probes, or `console.log` if the console has no debug method.
 
-`onWatermarkRefresh` is throttled by `refreshThrottleMs` so observers, detection timers and DOM refreshes do not loop. Logger never depends on `@biugle/watermark`; the callback can target any watermark implementation.
+- When several logger instances guard the same method on one console, the last guard to release it restores the original. The logger skips read-only methods and preserves replacements installed later by the host.
+- `restoreConsole()` releases only this instance's guards. `stop()` also stops detection and timers. `start()` restarts the instance. Expanding a stale probe after stopping or restarting cannot trigger callbacks. `destroy()` permanently releases the instance and is safe to call repeatedly.
+- `debuggerMode` supports `off`, `on-open` and `interval`, defaulting to `off`. `debuggerInterval` controls probe and interval timers, defaulting to 2500ms with a 1000ms minimum.
+
+`refreshThrottleMs` limits detection callbacks and `onWatermarkRefresh` to one event per interval. The default is 1200ms with a minimum of 250ms. Applications can connect the callback to any watermark implementation.
 
 ## Demo
 
-The **Logger showcase** page covers colored logs, lifecycle controls, console detection events, the watermark refresh contract and a complete API table through the public package entry.
+The **Logger showcase** includes colored logs, lifecycle controls, sample code for detection and watermark refresh, and an API table. It logs sample messages by default. Detection and console guards require explicit configuration.

@@ -12,6 +12,8 @@
 
 ## 请求时限与稳定请求键
 
+HTTP 客户端为请求方法、baseURL、URL、参数和请求体分别保留边界。直接传入的 `URLSearchParams` 按序列化顺序参与去重，保留同名多值。请求头钩子写入的 signal 与调用方 signal 一起生效，准备阶段已取消的请求不会挤掉同签名在途请求。
+
 菜单、目录和权限接口的 `menu.requestTimeoutMs` 默认 10,000ms，合法范围为整数 1,000–120,000ms。时限覆盖从发起请求到完整 JSON 响应体读取；仅响应头到达不能解除 deadline。响应体停滞同样进入超时错误和既定权限失败处理，格式无效的 JSON 返回响应格式错误。
 
 HTTP、Query 标准层和 Table 查询层各自的 `stableSerialize` 用于稳定序列化、请求标识或查询键。数组与对象都维护当前递归路径的循环检测，循环引用使用既有 `[Circular]` 标记，重复共享引用按其内容序列化，键顺序保持稳定；非循环数据的序列化与缓存键保持兼容。实际 JSON body 仍须满足 JSON 可序列化要求。
@@ -61,6 +63,12 @@ const defaultSizingState: TableSizingState = {
 尺寸状态属于页面的布局偏好，可放入标准页面 `storeState` 并通过 `dispatcher.setStoreState` 更新；接口查询条件继续放入 `queryParams`。尺寸回调不自动改写业务字段或生成 HTTP 参数。连续调整期间，已手动调整的普通列宽保持受保护，动态列 key 保持不变；调整其他普通列时，以这个动态列为固定平衡点，从当前宽度逐次变化，避免切换列或重新自动填满。直接调整动态列时，前置普通列等量反向补偿，任一列到达边界后本次拖动停止，避免新建尾部填充空白；后续拖动继续使用同一动态角色。视口变化继续保留这些手动宽度；外部宽度映射变化、重置或列结构变化会释放保护，等价的 columns 数组副本不应被当成重置。
 
 ## 菜单树与权限
+
+CLI 使用项目配置的 `locale` 和 `locales`，通过 `normalizeBiuLocale` 得到菜单、目录和权限请求的语言。未提供语言列表或列表为空时使用内置中英文。命令行 `--lang` 控制 CLI 文案。接口 URL 已有的其他查询参数会保留。
+
+构建按完整目录链合并元数据。权限既可用 `permissionCode`，也可用完整 `menuKey`，例如 `North/PageA`。仅 `MENU` 节点匹配本地页面，同名目录不会单独选中页面。只配置权限接口时，`discoverProject().menus` 也返回过滤结果，`fallbackMenus` 保留原始本地树。
+
+**升级注意**　配置了 `permissionCodesUrl` 后，普通发现遇到请求或数据格式错误会中止，即使 `menu.fallback: true` 也一样。部署前为 CLI 配置绝对 HTTP(S) 地址。仅在显式 `--all` 且未禁用 fallback 时，可在权限接口不可用的情况下排查全量页面。浏览器仍按实际权限加载导航，服务端负责业务授权。
 
 菜单树接口必须使用当前语言查询：`GET /portal-tree?portalCode=main-a&rootCode=PortalMainA&locale=en-US`；目录树同样携带 `locale`。新建菜单的 Code 和 path 每一段使用首字母大写驼峰，不使用短横线；`portalCode`、appId 和其他外部系统标识仍是独立字段。切换语言或调用 `reloadMenus()` 后，Runtime 会重新请求并按稳定菜单 Key 恢复 Tabs、收藏和最近使用记录。
 
@@ -210,6 +218,8 @@ type AuthContext = {
 
 ## 菜单本地状态
 
+切换 Portal 或环境后，先恢复新作用域的标签，再允许写入。浏览器前进或后退会按完整 Key 恢复已关闭的标签并重新创建页面，离开原页面时清理布局覆盖。关闭标签需要跳转时，`BEFORE` 返回 `false` 会保留原标签及其缓存。只有活动 iframe 能控制宿主遮罩。
+
 - 收藏：`localStorage`，按 `PORTAL_CODE + ENVIRONMENT` 隔离，最多 100 条。
 - 最近使用：`localStorage`，同一 scope，最多 10 条，保存稳定 menu key 和当时的中文路径快照。
 - Tabs：`sessionStorage`，按同一 scope 保存顺序和当前页。
@@ -231,7 +241,7 @@ type AuthContext = {
 
 ## 更新与错误
 
-更新清单至少包含 `version`、`buildId`、`environment`、`portalCode`、`selectedCodes` 和发布资源入口。Runtime 首次建立基线，用户导航等操作按需检查，优先比较 `buildId`；同一 update checker 实例发现新版本最多提示一次，并发导航的请求完成后也遵守此限制；清单不是合法 JSON 或没有 `buildId` 时回退比较原始文本。不轮询、不自动刷新，首次成功读取的快照成为基线；启动初始化请求迟到成功或失败都不能覆盖或清除并发导航已建立的基线，后续检查继续比较该快照。语言切换不重建检查器或重置基线，提示使用触发时的当前语言；卸载、关闭检查或更换 manifest URL 后，旧检查器的迟到响应不再提示。启动时网络失败且尚无基线时，下一次用户操作可建立基线。错误事件只保留脱敏后的错误文本、Code、APP ID 和组件上下文；错误界面支持复制详情。
+`manifest/routes.json` 包含 `buildId`、`appId`、`environment`、`portalCode` 和 `selectedCodes`。生产构建的 `manifest/index.json` 与其共享这些值，并额外包含 `version: 1`、可选的 `packageVersion`、入口 `entry`、页面资源 `apps` 与 `staticDir`。远程 APP 的 `files` 为空，其页面资源由子应用发布。Runtime 首次建立基线，用户导航等操作按需检查，优先比较 `buildId`；同一 update checker 实例发现新版本最多提示一次，并发导航的请求完成后也遵守此限制；清单不是合法 JSON 或没有 `buildId` 时回退比较原始文本。不轮询、不自动刷新，首次成功读取的快照成为基线；启动初始化请求迟到成功或失败都不能覆盖或清除并发导航已建立的基线，后续检查继续比较该快照。语言切换不重建检查器或重置基线，提示使用触发时的当前语言；卸载、关闭检查或更换 manifest URL 后，旧检查器的迟到响应不再提示。启动时网络失败且尚无基线时，下一次用户操作可建立基线。错误事件只保留脱敏后的错误文本、Code、APP ID 和组件上下文；错误界面支持复制详情。
 
 `auth.enabled=false` 表示关闭基座默认登录/注册入口；自定义认证仍由项目负责。`AUTH_ACTION` 只接受来自 `remoteAppOrigins` 或任一 `remoteApps.*.ALLOWED_ORIGINS` 的消息；没有配置允许 Origin 时一律拒绝。`APP_EVENT` 的 `PAYLOAD` 为 `{ name, payload, source? }`；事件名为非空字符串且最多 160 字符，`source` 为可选字符串且最多 160 字符。接收后同文档事件总线生成本地 `timestamp`，Bridge 不要求发送方提供时间戳。跨 iframe 必须通过允许的 Origin 校验。React 项目可使用独立的 `fire` 方法将任意 React 内容挂载到宿主 `body` 下，并获得可编程关闭的句柄；业务内容和接口请求不属于基座契约。
 

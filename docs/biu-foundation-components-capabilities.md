@@ -1,6 +1,6 @@
 # Biu 基座、组件与公共能力最终说明
 
-> 状态：已确认实施并作为后续维护、回归、文档和交付的唯一规范入口。更新日期：2026-10-30。
+> 状态：已确认实施并作为后续维护、回归、文档和交付的唯一规范入口。更新日期：2026-12-29。
 
 本文件收敛组件库、基座、Demo、公共包和历次回归中形成的设计、功能、兼容性、文档与交付规则。原 `docs/specs/` 与 `docs/en/specs/` 下的分阶段 Spec 已全部并入本文及英文对应文件并移除；后续实现、修复、验收和 Agent 交接只以本文、英文对应文件和各公共包 API/使用手册为准，不再新建或维护第二套 Spec 目录。
 
@@ -57,14 +57,17 @@ flowchart LR
   form --> components
   form --> icons
   table --> components
-  table --> query
+  table --> icons
   runtime --> neutral
   runtime --> components
   preset --> runtime
   preset --> components
   preset --> watermark
-  cli --> runtime
-  cli --> preset
+  preset --> icons
+  preset --> neutral
+  cli -->|i18n、router| neutral
+  cli -.-> runtime
+  cli -.-> preset
 ```
 
 ### 2.1 独立包规则
@@ -295,6 +298,15 @@ Demo 菜单使用真实能力名称：基座能力展示、组件能力展示、
 
 ## 9. 本轮回归项
 
+### 跨页面状态与并发操作
+
+- CLI 和 Runtime 共用 I18n 语言归一化与 Router 的完整菜单 Key 规则。普通发现要求已配置的权限接口成功，迁移方式见[菜单树与权限](data-contracts.md#菜单树与权限)。
+- `keepAlive` 默认关闭。显式启用后，独立 APP 优先使用自己的页面注册表。Portal 只让前台 iframe 控制宿主遮罩。切换环境、后退重开已关闭标签、取消关闭和刷新分别验证标签及缓存状态。
+- Pro Dialog 和 Drawer 在非受控模式下由默认按钮更新打开状态。`onOk` 返回 `false` 保留当前面板。上次打开时的异步结果不能关闭新面板，业务请求的取消由调用方负责。
+- `Form.List` 支持独立传入 `control`，嵌套错误按路径读取。批量删除先去重，索引无效或删除后少于 `minRows` 时保持原数组。`noStyle` 不再引用未渲染的帮助节点。
+- `useQueryTable` 对已取消的请求跳过执行。外部参数默认重置到第 1 页，`resetPaginationOnParamsChange: false` 保留当前页。排序或应用筛选时从第 1 页查询，表头通过 `aria-sort` 表达排序方向。
+- HTTP 保留多值参数顺序并合并取消信号。I18n 在存储受限时仍可在内存中切换语言。多个 Logger 或同目标水印各自释放后，最后一个实例才恢复共享环境。
+
 本轮已经纳入实现与验证：
 
 1. DatePicker/RangeDatePicker 增加 `YYYY-MM-DD` 与 `YYYY-MM-DD HH:mm:ss` 案例；TimePicker/RangeTimePicker 增加 `HH:mm`、`HH:mm:ss` 案例。
@@ -325,7 +337,15 @@ pnpm verify
 
 完整门禁统一执行公共包/Demo 类型检查、18 包打包与仓库外 CLI 消费、公共包与发布来源回归、Lint、格式、Knip、生产依赖审计、100 组 CLI 创建、7 种 preset/环境、六个 Demo 构建、源码/包体预算和 `git diff --check`。开发阶段可按需要运行局部命令，交付以完整门禁为准。
 
-浏览器验收至少覆盖：
+`pnpm verify:docs` 检查双语文档配对、仓库内链接与锚点。`pnpm verify:build-budget` 同时检查六个站点的入口、清单、分块文件、远程 APP 指向及 gzip 预算。
+
+### 2026-12-29 浏览器回归
+
+完整构建后单独执行 `pnpm verify:browser`。Playwright 按六个域名从本地产物响应请求，意外网络请求和页面错误会让测试失败。PR 工作流在完整门禁后运行此步骤，手动 Demo 工作流在构建和产物检查后运行。首次安装见[开发手册](development.md)。
+
+本次在产物和开发服务两种环境验证了标准表格筛选和重置（110 → 19 → 110 条），390px 视口下操作列保持 60px，更多筛选可用 Escape 关闭，排序从第二页回到第一页，降序首条为 `Query Row 17`。同时验证表单批量删除与错误恢复、非受控 Dialog/Drawer 确认关闭、Vue iframe 切换标签后保留计数并切换到英文。
+
+浏览器验收至少覆盖以下场景。
 
 - Sidebar 展开/收起、左侧长标题 Ellipsis、底部工具 Tooltip、Tabs 溢出箭头。
 - 统一组件能力页、组件 API 表、FormGroup、PageFilter、Table fixed 列和筛选区。

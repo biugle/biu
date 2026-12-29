@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBiuI18n } from "@biugle/biu-runtime";
-import { createLogger, type BiuLogType, type ConsoleOpenEvent } from "@biugle/logger";
+import { createLogger, type BiuLoggerHandle, type BiuLogType, type ConsoleOpenEvent } from "@biugle/logger";
 import { Button, Stack, Tag, TextField } from "@biugle/react-components";
 import {
   CapabilityActions,
@@ -23,11 +23,11 @@ const apiRows = [
   },
   {
     component: "Logger",
-    name: "log(type, ...data)",
-    type: "BiuLogType + unknown[]",
+    name: "log",
+    type: "(type: BiuLogType, ...data: unknown[]) => void",
     defaultValue: "-",
     description: "使用 default、primary、success、warning、error 颜色和稳定前缀输出多参数日志。",
-    demo: "类型按钮",
+    demo: "logger.log('success', 'OK')",
   },
   {
     component: "Logger",
@@ -86,17 +86,23 @@ export default function LoggerShowcase() {
   const [lastLog, setLastLog] = useState("尚未输出日志");
   const [refreshCount, setRefreshCount] = useState(0);
   const [detection, setDetection] = useState<ConsoleOpenEvent>();
-  const logger = useMemo(
-    () =>
-      createLogger({
-        prefix,
-        onConsoleOpen: setDetection,
-        onWatermarkRefresh: () => setRefreshCount((value) => value + 1),
-      }),
-    [prefix],
-  );
-
-  useEffect(() => () => logger.destroy(), [logger]);
+  const logger = useRef<BiuLoggerHandle | null>(null);
+  useEffect(() => {
+    const instance = createLogger({
+      prefix,
+      onConsoleOpen: setDetection,
+      onWatermarkRefresh: () => setRefreshCount((value) => value + 1),
+    });
+    logger.current = instance;
+    return () => {
+      instance.destroy();
+      logger.current = null;
+    };
+  }, [prefix]);
+  useEffect(() => {
+    if (running) logger.current?.start();
+    else logger.current?.stop();
+  }, [prefix, running]);
 
   const write = (type: BiuLogType) => {
     const message = $t("{type} 日志 · {time}", {
@@ -104,17 +110,7 @@ export default function LoggerShowcase() {
       time: new Date().toLocaleTimeString(locale, { hour12: false }),
     });
     setLastLog(message);
-    logger.log(type, message, { source: "LoggerShowcase" });
-  };
-
-  const toggleLifecycle = () => {
-    if (running) {
-      logger.stop();
-      setRunning(false);
-    } else {
-      logger.start();
-      setRunning(true);
-    }
+    logger.current?.log(type, message, { source: "LoggerShowcase" });
   };
 
   return (
@@ -143,14 +139,14 @@ export default function LoggerShowcase() {
           description="默认不会禁止 console，也不会启动 debugger；高风险能力必须由业务显式配置。"
         >
           <CapabilityActions>
-            <Button type={running ? "warning" : "success"} onClick={toggleLifecycle}>
+            <Button type={running ? "warning" : "success"} onClick={() => setRunning((value) => !value)}>
               {running ? "停止 Logger" : "启动 Logger"}
             </Button>
             <Button
               variant="outlined"
               onClick={() => {
-                logger.restoreConsole();
-                setLastLog($t("已恢复被 Logger 接管的 console 方法"));
+                logger.current?.restoreConsole();
+                setLastLog($t("已解除当前 Logger 对 console 方法的限制"));
               }}
             >
               恢复 Console
@@ -158,7 +154,8 @@ export default function LoggerShowcase() {
             <Tag color={running ? "success" : "warning"}>{running ? "运行中" : "已停止"}</Tag>
           </CapabilityActions>
           <ul className="biu-capability-list">
-            <li>disableConsole 可传 true 或指定方法数组，destroy 会恢复原始方法。</li>
+            <li>多个 Logger 共用同一方法时，最后一个解除限制的实例才会恢复原方法。</li>
+            <li>停止后再展开旧探针不会触发回调，重新启动后也一样。</li>
             <li>debuggerMode 默认 off；on-open 和 interval 都是显式 opt-in 且可停止。</li>
             <li>SSR/Node 环境安全降级，不访问 window/document 时仍可正常输出日志。</li>
           </ul>
@@ -181,7 +178,7 @@ export default function LoggerShowcase() {
           </Stack>
           <pre className="biu-capability-code">{`createLogger({
   detectConsoleOpen: true,
-  onConsoleOpen: (event) => watermark.refresh(),
+  onConsoleOpen: (event) => console.info(event.confidence),
   onWatermarkRefresh: () => watermark.refresh(),
   refreshThrottleMs: 1200,
 })`}</pre>

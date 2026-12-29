@@ -121,7 +121,7 @@ http.delete(url, data?, config?, isWhiteList?);
 
 `requestRaw(method, url, config?, isWhiteList?)` is additive and returns `{ data, status, statusText, headers, config, request }` without changing the legacy methods.
 
-`isWhiteList` keeps same-signature requests from cancelling one another and puts them in the separate white-list cancellation group. `config.isWhiteList` may also be used when calling `request`, `axiosRequest` or `allInRequest`.
+`isWhiteList` keeps same-signature requests from cancelling one another and puts them in the separate white-list cancellation group. Pass the positional flag to `request`, `requestRaw` and the verb or upload helpers. `axiosRequest` and `allInRequest` forward `config.isWhiteList`.
 
 ## Hooks and errors
 
@@ -155,6 +155,8 @@ api.isCancel(error);
 ```
 
 Duplicate ordinary requests are identified by a stable method/URL/params/data signature and the earlier request is aborted. For `FormData`, `Blob`, `ArrayBuffer` and buffer views (including `DataView` and TypedArray), identity is scoped to the client: distinct upload objects do not cancel one another, even with matching MIME/size/content; reusing the same object with the same remaining signature still replaces the preceding request. Public `stableSerialize` output stays compatible. Internal upload keys do not read file content or traverse binary bytes, and no identity is persisted. Requests receive an `AbortSignal`; an incoming `config.signal` is merged with the client cancellation signal. `setRequestTimeout` rejects negative or non-finite values. Empty header values are valid and are not removed; pass `undefined` to remove a header.
+
+For `URLSearchParams` passed as query parameters or a form body, the duplicate key includes the encoded parameters in order, including repeated names. A signal supplied by `setRequestHeaders` is merged even when the hook edits the config in place. A request whose signal is already aborted during preparation leaves matching requests in flight.
 
 ## Form and file uploads
 

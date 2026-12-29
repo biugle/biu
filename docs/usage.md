@@ -227,6 +227,12 @@ resolveMenuPath("PageA", "SystemConfig/SystemBasic/PageA");
 
 ## 菜单接口
 
+CLI 使用项目配置的 `locale` 和 `locales`，通过 `normalizeBiuLocale` 得到菜单、目录和权限请求的语言。未提供语言列表或列表为空时使用内置中英文。命令行 `--lang` 控制 CLI 文案。接口 URL 已有的其他查询参数会保留。
+
+构建按完整目录链合并元数据。权限既可用 `permissionCode`，也可用完整 `menuKey`，例如 `North/PageA`。仅 `MENU` 节点匹配本地页面，同名目录不会单独选中页面。只配置权限接口时，`discoverProject().menus` 也返回过滤结果，`fallbackMenus` 保留原始本地树。
+
+**升级注意**　配置了 `permissionCodesUrl` 后，普通发现遇到请求或数据格式错误会中止，即使 `menu.fallback: true` 也一样。部署前为 CLI 配置绝对 HTTP(S) 地址。仅在显式 `--all` 且未禁用 fallback 时，可在权限接口不可用的情况下排查全量页面。浏览器仍按实际权限加载导航，服务端负责业务授权。
+
 CLI 构建阶段没有浏览器 Origin，远程菜单与权限接口必须在对应环境配置中使用绝对 HTTP(S) 地址。`biu init` 的 `/api/...` 是接入占位，选择 REMOTE 后须在构建前配置真实接口；浏览器 Runtime 可以使用相对地址。
 
 三个接口统一包装为 `{ code: 0, message?: string, data }`：Portal Tree、Directory Tree、Permission Codes。支持后端 `RESOURCE_DIR`/`RESOURCE_MENU`，基座分别转为 `DIRECTORY`/`MENU`，同时保留后端标识到 `meta`。菜单加载期间只显示 Loading；权限接口失败按 fail-closed 处理，生产建议 `fallback: false`。

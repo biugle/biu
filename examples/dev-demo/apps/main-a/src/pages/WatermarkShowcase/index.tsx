@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useBiuI18n } from "@biugle/biu-runtime";
-import { createWatermark } from "@biugle/watermark";
+import { createWatermark, type WatermarkHandle, type WatermarkOptions } from "@biugle/watermark";
 import { Button, InputNumber, Stack, TextField, Tag } from "@biugle/react-components";
 import {
   CapabilityActions,
@@ -13,6 +13,7 @@ import {
 export default function WatermarkShowcase() {
   const { $t } = useBiuI18n();
   const stageRef = useRef<HTMLDivElement>(null);
+  const watermark = useRef<WatermarkHandle | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [text, setText] = useState("Biu 内部系统");
   const [color, setColor] = useState("#64748b");
@@ -20,16 +21,28 @@ export default function WatermarkShowcase() {
   const [rotate, setRotate] = useState(-22);
 
   useEffect(() => {
-    if (!stageRef.current || !enabled) return;
-    const handle = createWatermark(stageRef.current, {
+    if (!stageRef.current || !enabled) {
+      watermark.current?.destroy();
+      watermark.current = null;
+      return;
+    }
+    const options: WatermarkOptions = {
       text: [text === "Biu 内部系统" ? $t(text) : text, $t("仅供演示")],
       color,
       opacity,
       rotate,
       gap: [120, 88],
-    });
-    return handle.destroy;
+    };
+    if (watermark.current) watermark.current.update(options);
+    else watermark.current = createWatermark(stageRef.current, options);
   }, [$t, color, enabled, opacity, rotate, text]);
+  useEffect(
+    () => () => {
+      watermark.current?.destroy();
+      watermark.current = null;
+    },
+    [],
+  );
 
   return (
     <CapabilityPage
@@ -111,6 +124,8 @@ export default function WatermarkShowcase() {
             <li>省略 text 时，官方 Layout 默认使用 brandLabel/appLabel。</li>
             <li>enabled: false 会移除水印层，不改变基座骨架。</li>
             <li>自定义 className、CSS variables 和 DOM target 可由业务继续扩展。</li>
+            <li>update 可切换自动恢复。关闭观察或销毁水印会取消待执行的刷新。</li>
+            <li>最后一层水印销毁时恢复原始定位，并保留宿主后来设置的定位。</li>
           </ul>
         </CapabilityCard>
       </CapabilityGrid>
@@ -124,7 +139,7 @@ export default function WatermarkShowcase() {
               component: "createWatermark",
               name: "target / text / color / opacity",
               type: "HTMLElement / string | string[] / string / number",
-              defaultValue: "text=[] / color=#64748b / opacity=0.14",
+              defaultValue: "Biu / #64748b / 0.16",
               description: "在指定 DOM 容器创建重复 SVG 水印，支持多行文案、颜色和透明度。",
               demo: "实时预览",
             },
@@ -138,11 +153,29 @@ export default function WatermarkShowcase() {
             },
             {
               component: "WatermarkOptions",
+              name: "zIndex",
+              type: "number | undefined",
+              defaultValue: "10",
+              options: "CSS z-index",
+              description: "设置水印层的堆叠顺序。",
+              demo: "handle.update({ zIndex: 12 })",
+            },
+            {
+              component: "WatermarkOptions",
+              name: "className",
+              type: "string | undefined",
+              defaultValue: "undefined",
+              options: "任意字符串",
+              description: "给水印层追加自定义类名。",
+              demo: "handle.update({ className: 'internal' })",
+            },
+            {
+              component: "WatermarkOptions",
               name: "observeTamper / refreshThrottleMs",
               type: "boolean / number",
-              defaultValue: "false / 1200",
+              defaultValue: "false / 500",
               description: "可选观察水印层被移除或改写，并用节流刷新避免 Observer 回环和性能抖动。",
-              demo: "篡改恢复边界",
+              demo: "handle.update({ observeTamper: true, refreshThrottleMs: 500 })",
             },
             {
               component: "WatermarkHandle",

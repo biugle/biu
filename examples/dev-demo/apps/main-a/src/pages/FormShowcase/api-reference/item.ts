@@ -86,8 +86,8 @@ export const formItemApiRows: CapabilityApiRow[] = [
     name: "noStyle",
     type: "boolean",
     defaultValue: "false",
-    description: "去掉 label/help 外壳，仅渲染 render props 返回的控件。",
-    demo: "动态审批字段",
+    description: "隐藏内置标签与帮助提示，控件不再引用隐藏的帮助节点。自定义提示可通过 aria-describedby 关联。",
+    demo: "联系人",
   },
   {
     component: "Form.Item",

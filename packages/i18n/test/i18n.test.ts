@@ -32,6 +32,34 @@ test("locale normalization accepts language-only browser values", () => {
   assert.equal(normalizeBiuLocale("unknown", ["zh-CN", "en-US"]), "zh-CN");
 });
 
+test("translations and interpolation ignore inherited properties", () => {
+  const instance = createI18n("zh-CN");
+  assert.equal(instance.$t("constructor"), "constructor");
+  assert.equal(instance.$t("问候 {toString}"), "问候 {toString}");
+  assert.equal(instance.$t("问候 {toString}", { toString: "Biu" }), "问候 Biu");
+});
+
+test("locale changes still notify subscribers when reading the storage property is blocked", () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() {
+      throw new DOMException("Storage unavailable", "SecurityError");
+    },
+  });
+  try {
+    const instance = createI18n(undefined, { storageKey: "locale" });
+    const changes: string[] = [];
+    instance.subscribe((locale) => changes.push(locale));
+    instance.setLocale("en-US");
+    assert.equal(instance.getLocale(), "en-US");
+    assert.deepEqual(changes, ["en-US"]);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
 test("falls back from every target locale through English, Chinese and the key", () => {
   const i18n = createI18n("zh-CN", {
     resources: {

@@ -27,6 +27,7 @@ import { CardNumberFields } from "./sections/card-number-fields.js";
 import { SliderFields } from "./sections/slider-fields.js";
 import { DateFields } from "./sections/date-fields.js";
 import { WorkflowFields } from "./sections/workflow-fields.js";
+import { StandaloneList } from "./sections/standalone-list.js";
 import { ContactsFields } from "./sections/contacts-fields.js";
 import "@biugle/react-form/styles.css";
 export default function FormShowcase() {
@@ -52,7 +53,7 @@ export default function FormShowcase() {
             <ProForm
               form={form}
               locale={locale}
-              localeText={{ required: $t("请填写该字段") }}
+              localeText={{ 请输入此字段: $t("请填写该字段") }}
               readOnly={readOnly}
               loading={submitting}
               actions={null}
@@ -70,11 +71,7 @@ export default function FormShowcase() {
               <DateFields locale={locale} />
               <WorkflowFields needsApproval={needsApproval} />
               <ContactsFields contactsSort={contactsSort} setContactsSort={setContactsSort} />
-              <FormErrorSummary
-                form={form}
-                locale={locale}
-                localeText={{ errorSummaryTitle: $t("请先修正以下字段") }}
-              />
+              <FormErrorSummary form={form} locale={locale} localeText={{ 请检查以下字段: $t("请先修正以下字段") }} />
               <Alert status="info" title={$t("验证与状态")}>
                 {$t("姓名支持异步校验；开启审批后会动态增加必填字段，Form 不克隆业务控件。")}
               </Alert>
@@ -90,6 +87,7 @@ export default function FormShowcase() {
                 </Button>
               </FormActions>
             </ProForm>
+            <StandaloneList />
             <CapabilityApiRegion>
               <CapabilityApiBlock title={$t("Form / ProForm 本区域 API")}>
                 <CapabilityApiTable rows={formCoreApiRows} />

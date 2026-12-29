@@ -122,6 +122,7 @@ apps/<project>/
 ## 检查、构建与发布
 
 ```bash
+pnpm verify:docs         # 中英文文档配对、本地链接及锚点
 pnpm verify              # 完整交付门禁
 pnpm check               # 公共包构建 + 公共包 / Demo 类型检查
 pnpm test                # 公共包与发布来源回归
@@ -130,6 +131,8 @@ pnpm verify:scenarios    # 100 个 CLI 输入 + 7 种 preset / 环境构建
 pnpm verify:boundaries   # 包 / Demo 公开入口、依赖声明、UI/Pro 与循环检查
 pnpm verify:source-size  # 全仓库代码与 CSS ≤ 800 行，无豁免
 ```
+
+仓库测试建议使用最新的 Node.js 22 LTS 补丁版本（至少 22.12）。完整构建后执行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm verify:browser`，对六个站点的生产产物做[浏览器回归](docs/development.md)。
 
 `pnpm verify` 还包括 18 个包打包与污染检查、仓库外真实 CLI tarball 安装/启动、React peer 契约、模块边界、代码与 CSS 的 800 行规模限制、Vercel 资源路由、ESLint、Prettier、Knip、生产依赖审计、构建体积预算和 `git diff --check`。最新结果、已修复问题和后续优化清单统一保存在[最终交付审计](docs/final-delivery-review.md)。
 

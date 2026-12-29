@@ -12,6 +12,8 @@ Only `code === 0` is success. Error details must not include request headers, co
 
 ## Request deadlines and stable request keys
 
+HTTP deduplication separates the method, base URL, URL, parameters and body. Top-level `URLSearchParams` preserve order and repeated names. Signals set by the header hook and the original caller both cancel the request. A request already cancelled during preparation leaves a matching in-flight request untouched.
+
 Menu, directory and permission APIs use `menu.requestTimeoutMs`, defaulting to 10,000ms and accepting integers from 1,000 to 120,000ms. The deadline covers the request through complete JSON-body consumption; receiving headers alone does not end it. A stalled body reaches the timeout error and existing permission-failure behavior. Invalid JSON produces a response-format error.
 
 HTTP, the Query standard layer and the Table query layer each provide `stableSerialize` for stable serialization, request identity or query keys. Arrays and objects both track cycles on the current recursion path and use the existing `[Circular]` marker. Repeated shared references serialize by content, with stable object-key order; non-circular serialization and cache keys remain compatible. Actual JSON bodies must still be JSON-serializable.
@@ -61,6 +63,12 @@ const defaultSizingState: TableSizingState = {
 Sizing state is a page layout preference, suitable for standard-page `storeState` updates through `dispatcher.setStoreState`; business query conditions remain in `queryParams`. Resize callbacks do not automatically rewrite business fields or produce HTTP parameters. During consecutive adjustments, manually resized ordinary columns keep their chosen widths and the dynamic key stays fixed. Resizing another ordinary leaf uses that same dynamic leaf as the balance point, progressing from its current width instead of switching columns or refilling to the viewport maximum. Directly resizing the dynamic leaf balances it with its preceding ordinary neighbor; the pair stops when either reaches a bound so a new spacer gap is not created. Later drags do not transfer compensation to a different dynamic column. Viewport changes preserve these manual widths. External width-map changes, reset or column-structure changes release the protections; equivalent columns-array copies are not resets.
 
 ## Menus and permissions
+
+CLI discovery sends the project locale on menu, directory and permission requests. It calls `normalizeBiuLocale` with the configured locales, using built-in Chinese and English when the list is empty or omitted. Other query parameters are preserved. The `--lang` option controls CLI messages.
+
+Metadata follows the full menu hierarchy. Permissions accept a `permissionCode` or a complete `menuKey` such as `North/PageA`. Only `MENU` nodes select pages. A directory with the same Code cannot select a page on its own. With only a permission endpoint configured, `discoverProject().menus` contains the filtered tree and `fallbackMenus` retains the original local tree.
+
+**Upgrade note** A configured `permissionCodesUrl` must succeed and return a valid response for normal discovery, even with `menu.fallback: true`. Configure absolute HTTP(S) endpoints for the CLI. An explicit `--all` diagnostic run can continue without permissions if fallback is enabled. Runtime still checks permissions in the browser. Business authorization belongs on the server.
 
 Menu and directory APIs receive the current `locale` and return `DIRECTORY`/`MENU` nodes. New menu Codes, path segments and page directories use PascalCase names without hyphens or underscores; `portalCode`, `appId` and other external identifiers keep their own conventions. The stable identity is the complete Code chain, for example:
 
@@ -140,6 +148,8 @@ Configuration identity is used only for the Shell's first initialization. The Sh
 
 ## Scoped client state
 
+A Portal or environment switch restores the new tab session before any write. Browser history can reopen a closed tab by full key with a fresh instance and clears page-specific layout overrides on navigation. A `BEFORE` veto during a tab close keeps the tabs and cached instances intact. Only the active iframe controls the host overlay.
+
 - Favorites: localStorage, scoped by Portal and environment, up to 100.
 - Recent items: localStorage, same scope, up to 10.
 - Tabs: sessionStorage, same scope.
@@ -165,7 +175,7 @@ The host sends `HOST_CONTEXT` with `PORTAL_CODE`, `ENVIRONMENT`, `LOCALE`, `THEM
 
 ## Update and error data
 
-An update manifest includes `version`, `buildId`, `environment`, `portalCode`, `selectedCodes` and resource entries. Runtime establishes an initial baseline and checks on navigation/user actions, comparing `buildId` first and raw text when valid JSON/build ID is unavailable. One update-checker instance reports a new version at most once, including when concurrent navigation requests complete. Checks do not poll or force-refresh. The first successful snapshot establishes the baseline. A late initialization success or failure cannot replace or clear a baseline already established by a concurrent navigation check. Locale changes retain the checker and baseline; notifications use the locale current when the update is detected. Unmounting, disabling checks or changing the manifest URL prevents retired checkers from displaying late notifications. If startup fails before any baseline exists, a later user action may establish it. Errors retain only redacted text, Code, APP ID and component context; error surfaces support copying details.
+`manifest/routes.json` contains `buildId`, `appId`, `environment`, `portalCode` and `selectedCodes`. The production `manifest/index.json` shares these values and adds `version: 1`, optional `packageVersion`, `entry`, `apps` and `staticDir`. Remote APP entries have an empty `files` list because their bundles ship separately. Runtime establishes an initial baseline and checks on navigation/user actions, comparing `buildId` first and raw text when valid JSON/build ID is unavailable. One update-checker instance reports a new version at most once, including when concurrent navigation requests complete. Checks do not poll or force-refresh. The first successful snapshot establishes the baseline. A late initialization success or failure cannot replace or clear a baseline already established by a concurrent navigation check. Locale changes retain the checker and baseline; notifications use the locale current when the update is detected. Unmounting, disabling checks or changing the manifest URL prevents retired checkers from displaying late notifications. If startup fails before any baseline exists, a later user action may establish it. Errors retain only redacted text, Code, APP ID and component context; error surfaces support copying details.
 
 `auth.enabled=false` disables the default login/register entry. `APP_EVENT` payloads use `{ name, payload, source?, timestamp }`; event names are non-empty short strings and cross-iframe messages require an allowed Origin. React business content may use the independent Components `fire` API:
 

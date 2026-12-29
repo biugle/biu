@@ -75,7 +75,7 @@ test("默认语言资源加载后的重渲染不会重复请求同一语言", as
   }
 });
 
-async function mountDeferredLocalePage(memoized: boolean, withMenu = false) {
+async function mountDeferredLocalePage(memoized: boolean, withMenu = false, locales?: BiuRuntimeConfig["locales"]) {
   const dom = new JSDOM("<!doctype html><html><body><div id='locale-test'></div></body></html>", {
     url: `https://locale.example/${withMenu ? "Review" : ""}`,
   });
@@ -110,6 +110,7 @@ async function mountDeferredLocalePage(memoized: boolean, withMenu = false) {
     appId: "LocaleTest",
     projectType: "PORTAL",
     locale: "en-US",
+    locales,
     localeUrl: "/business-locale.json",
     auth: { enabled: false },
     updateCheck: { enabled: false },
@@ -150,6 +151,18 @@ async function mountDeferredLocalePage(memoized: boolean, withMenu = false) {
     },
   };
 }
+
+test("an empty CLI locale list uses the built-in languages and preserves configured English", async () => {
+  const page = await mountDeferredLocalePage(false, false, []);
+  try {
+    assert.equal(useBiuPreferenceStore.getState().locale, "en-US");
+    assert.equal(document.documentElement.lang, "en-US");
+    assert.equal(page.text(), "业务说明|Refresh page|Search menu");
+    assert.equal(page.requests, 1);
+  } finally {
+    await page.close();
+  }
+});
 
 test("partial business locale resources preserve built-in English and reset removed overrides", async () => {
   const page = await mountDeferredLocalePage(false);

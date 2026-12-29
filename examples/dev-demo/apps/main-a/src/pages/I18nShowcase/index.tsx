@@ -39,6 +39,7 @@ export default function I18nShowcase() {
             <li>createI18n：创建独立实例，可配置 defaultLocale、fallbackLocale、storageKey。</li>
             <li>setLocale / getLocale / getLocaleList：运行时语言管理。</li>
             <li>$t / has / getResource / getTranslations：读取翻译、检测 key 和资源。</li>
+            <li>翻译和插值只读取对象自身的属性，缺少参数时保留占位符。</li>
             <li>addLocale / removeLocale / subscribe：动态资源和响应式切换。</li>
             <li>normalizeBiuLocale / getBrowserLocale：非法值安全回退到中文。</li>
           </ul>
@@ -92,6 +93,15 @@ export default function I18nShowcase() {
               defaultValue: "zh-CN / zh-CN",
               description: "创建实例并定义默认语言与缺失 key 的回退顺序。",
               demo: "中文 / English",
+            },
+            {
+              component: "createI18n",
+              name: "storageKey",
+              type: "string | undefined",
+              defaultValue: "undefined",
+              options: "任意字符串",
+              description: "浏览器禁止访问存储时仍能在内存中切换语言并通知订阅者。",
+              demo: "createI18n(undefined, { storageKey: 'locale' })",
             },
             {
               component: "I18n",

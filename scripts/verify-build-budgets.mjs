@@ -1,5 +1,6 @@
 // Measure shipped, compressed JS/CSS after Demo builds and fail closed when a
 // Demo has no assets; Preset is additionally constrained to one shared CSS.
+import { readDemoBuild, verifyDemoBuild } from "./verify-demo-build.mjs";
 import { gzipSync } from "node:zlib";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, relative, resolve } from "node:path";
@@ -51,6 +52,11 @@ if (presetCss[0]) {
   console.log(`[biu] Preset CSS ${relative(root, presetCss[0])}: ${(compressed / kib).toFixed(1)} KiB gzip`);
 }
 
+const builds = new Map();
+for (const app of demoApps) {
+  builds.set(app, await readDemoBuild(resolve(root, "examples/dev-demo/apps", app, "dist")));
+}
+
 for (const app of demoApps) {
   const directory = resolve(root, "examples/dev-demo/apps", app, "dist");
   const assets = (await filesUnder(directory)).filter((path) => [".js", ".css"].includes(extname(path)));
@@ -59,6 +65,12 @@ for (const app of demoApps) {
     continue;
   }
 
+  verifyDemoBuild(
+    app,
+    builds.get(app),
+    new Set(assets.map((path) => relative(directory, path).replaceAll("\\", "/"))),
+    builds,
+  );
   const measured = await Promise.all(
     assets.map(async (path) => ({
       path,
@@ -98,4 +110,4 @@ if (failures.length) {
   throw new Error(`Build budget exceeded:\n- ${failures.join("\n- ")}`);
 }
 
-console.log(`[biu] all Demo and Preset build budgets passed`);
+console.log(`[biu] all Demo HTML, manifests, chunks, iframe targets and build budgets passed`);

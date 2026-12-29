@@ -44,75 +44,83 @@ function createDataUri(options: WatermarkOptions) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+const managedPositions = new WeakMap<HTMLElement, { value: string; priority: string; owners: number }>();
+
 export function createWatermark(target: HTMLElement, initial: WatermarkOptions = {}): WatermarkHandle {
   let options = { ...initial };
-  const node = document.createElement("div");
-  const refreshThrottleMs = Math.max(100, options.refreshThrottleMs ?? 500);
+  const node = target.ownerDocument.createElement("div");
+  const view = target.ownerDocument.defaultView;
+  const Observer = view?.MutationObserver ?? globalThis.MutationObserver;
+  let observer: MutationObserver | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let destroyed = false;
-  node.className = ["biu-watermark", options.className].filter(Boolean).join(" ");
-  node.setAttribute("aria-hidden", "true");
-  node.dataset.biuComponent = "watermark";
-  const computedPosition = getComputedStyle(target).position || "static";
-  const shouldRestorePosition = computedPosition === "static" && target.style.position === "";
-  const ensureAttached = () => {
-    if (!target.contains(node)) target.appendChild(node);
+  let position: ReturnType<typeof managedPositions.get>;
+
+  const stopObserving = () => {
+    observer?.disconnect();
+    if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+    refreshTimer = undefined;
   };
-  const render = () => {
+  const scheduleRefresh = (records: MutationRecord[]) => {
+    if (destroyed || refreshTimer !== undefined) return;
+    if (node.parentNode === target && !records.some((record) => record.target === node)) return;
+    refreshTimer = setTimeout(refresh, Math.max(100, options.refreshThrottleMs ?? 500));
+  };
+  function refresh() {
     if (destroyed) return;
-    ensureAttached();
+    const background = createDataUri(options);
+    // Observe only the owned layer and direct removal. Disconnect during writes
+    // so CSS serialization differences cannot trigger a perpetual refresh.
+    stopObserving();
+    if (node.parentNode !== target) target.appendChild(node);
+    node.className = ["biu-watermark", options.className].filter(Boolean).join(" ");
+    node.setAttribute("aria-hidden", "true");
+    node.dataset.biuComponent = "watermark";
     node.style.position = "absolute";
     node.style.inset = "0";
     node.style.zIndex = String(options.zIndex ?? 10);
     node.style.pointerEvents = "none";
-    node.style.backgroundImage = createDataUri(options);
+    node.style.backgroundImage = background;
     node.style.backgroundRepeat = "repeat";
     const offset = options.offset ?? [0, 0];
     node.style.backgroundPosition = `${offset[0]}px ${offset[1]}px`;
-    if ((getComputedStyle(target).position || "static") === "static") target.style.position = "relative";
-  };
-  const refresh = () => {
-    if (destroyed) return;
-    render();
-  };
-  const scheduleRefresh = () => {
-    if (destroyed || refreshTimer !== undefined) return;
-    refreshTimer = setTimeout(() => {
-      refreshTimer = undefined;
-      refresh();
-    }, refreshThrottleMs);
-  };
-  render();
-  const observer =
-    options.observeTamper && typeof MutationObserver !== "undefined"
-      ? new MutationObserver(() => {
-          const expectedBackground = createDataUri(options);
-          const tampered =
-            !target.contains(node) ||
-            node.style.backgroundImage !== expectedBackground ||
-            node.style.pointerEvents !== "none" ||
-            node.getAttribute("aria-hidden") !== "true";
-          if (tampered) scheduleRefresh();
-        })
-      : undefined;
-  observer?.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+    const isStatic = ((view ?? globalThis).getComputedStyle(target).position || "static") === "static";
+    if (!position) {
+      position = managedPositions.get(target);
+      if (!position && isStatic) {
+        position = { value: target.style.position, priority: target.style.getPropertyPriority("position"), owners: 0 };
+        managedPositions.set(target, position);
+      }
+      if (position) position.owners++;
+    }
+    if (isStatic) target.style.position = "relative";
+    if (options.observeTamper && Observer) {
+      observer ??= new Observer(scheduleRefresh);
+      observer.observe(target, { childList: true });
+      observer.observe(node, {
+        attributes: true,
+        attributeFilter: ["style", "class", "aria-hidden", "data-biu-component"],
+      });
+    }
+  }
+  refresh();
   return {
     update(next) {
+      if (destroyed) return;
       options = { ...options, ...next };
-      node.className = ["biu-watermark", options.className].filter(Boolean).join(" ");
       refresh();
     },
-    refresh() {
-      refresh();
-    },
+    refresh,
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
-      refreshTimer = undefined;
-      observer?.disconnect();
+      stopObserving();
       node.remove();
-      if (shouldRestorePosition) target.style.position = "";
+      if (position && --position.owners === 0) {
+        managedPositions.delete(target);
+        if (target.style.position === "relative")
+          target.style.setProperty("position", position.value, position.priority);
+      }
     },
   };
 }

@@ -2,7 +2,7 @@
 
 `@biugle/http` is the framework-neutral Axios transport package. Its compatibility baseline is the public contract and runtime behavior of `ts-xhttp`. It works in React, Vue, native HTML and iframe APPs without depending on Runtime, Preset, Router, Store, UI, authentication policy or Mock data.
 
-See [http-compatibility-matrix.md](../http-compatibility-matrix.md) for the method-by-method compatibility matrix.
+See the [method compatibility matrix](./http-compatibility-matrix.md) for test coverage and migration details.
 
 ## Install and basic usage
 
@@ -123,7 +123,7 @@ postFile(url, files, name = "file", hasBrackets = false, hasIndex = false, confi
 
 The order is `setRequestHeaders` → `requestHandler` → Axios → `responseHandler` or `errorHandler` → `requestFinally`. `formatResultAdaptor` receives `response.data`, and request-level configuration overrides instance-level configuration.
 
-- `setRequestHeaders(config)` must return a config object and can add token or trace headers.
+- `setRequestHeaders(config)` sets shared headers before transport. Return the edited config or a complete copy. If the hook supplies a signal, it is merged with the caller's `config.signal`.
 - `requestHandler(config)` runs before transport; `config.cancelRequest` cancels that request.
 - `responseHandler(response)` receives the full Axios response; normal methods then return only `response.data`.
 - `errorHandler(error, requestConfig)` receives the normalized error. Errors reject by default; only `rejectErrorPromise: false` uses the handler return value as a fallback.
@@ -134,7 +134,13 @@ The default `validateStatus` accepts every HTTP status, matching the legacy clie
 
 ## Duplicate requests, whitelist and defaults
 
-Ordinary requests cancel the previous request with the same stable `method/url/params/data` key. Reordered object properties do not create a false difference. For a `FormData`, `Blob`, `ArrayBuffer` or buffer view (including `DataView` and TypedArray), the internal key uses identity within that client: distinct upload objects may run concurrently, while the same object with the same remaining signature replaces the earlier request. Public `stableSerialize` output stays compatible; internal keys do not read file content, traverse binary bytes or create persistent identity. `isWhiteList=true` requests do not cancel one another and can only be cancelled by `cancelWhiteListRequest`.
+By default, a new ordinary request cancels a pending match. The key includes the method, request-level `baseURL`, URL, parameters and body. A request whose signal is already aborted during preparation leaves the pending match in flight.
+
+- Plain objects use stable key ordering. A `URLSearchParams` object passed directly as `params` or `data` is compared by its encoded value, including order and repeated names. For example, `tag=ui&tag=pro` and `tag=pro&tag=ui` can run concurrently.
+- For bodies of type `FormData`, `Blob`, `ArrayBuffer` or a buffer view (including `DataView` and TypedArray), the client compares object identity. Distinct objects can run concurrently. Reusing one object replaces an earlier request only if the other fields also match. This identity stays in memory on the client. Key generation neither reads files nor traverses binary bytes. Public `stableSerialize` output stays compatible.
+- Pass the final `isWhiteList` argument to `request`, `requestRaw`, HTTP verb methods and upload methods. `axiosRequest` and `allInRequest` forward `config.isWhiteList`. Whitelisted requests skip duplicate cancellation. Cancel the group with `cancelWhiteListRequest` or cancel a single request through its own signal.
+
+The **HTTP showcase** uses a local Axios adapter. Click `URLSearchParams` to compare the two parameter orders in the latest result.
 
 ```ts
 api.cancelRequest("route changed");
@@ -172,4 +178,4 @@ The compatibility default header is exactly `application/x-www-form-urlencoded;c
 + import XHttp from "@biugle/http";
 ```
 
-Compatibility fixes include propagating errors when no handler exists, stable keys for reordered object keys and circular arrays, client-scoped binary upload identity, reliable pending cleanup, merged cancellation signals and preserved legal empty headers. Successful legacy calls keep their business-data return semantics. Chart, RichText, Editor and Preview Server are outside this package.
+Existing successful calls keep their business-data return values. Run `pnpm --filter @biugle/http test` to check cancellation, errors, request hooks and uploads during migration. Continue to catch rejected promises when using the default error policy. Chart, RichText, Editor and Preview Server are outside this package.

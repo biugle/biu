@@ -62,7 +62,7 @@ export function useRuntimeShellState(
   const [selectedCode, setSelectedCode] = useState<string>();
   const [selectedMenuKey, setSelectedMenuKey] = useState<string>();
   const [history, setHistory] = useState<MenuNode[]>([]);
-  const [tabsHydrated, setTabsHydrated] = useState(!config.layout?.tabs);
+  const [hydratedTabScope, setHydratedTabScope] = useState<string>();
   const [permissionCodes, setPermissionCodes] = useState<Set<string>>();
   const [currentPath, setCurrentPath] = useState(() => normalizePath(window.location.pathname));
   const [error, setError] = useState<string>();
@@ -108,13 +108,18 @@ export function useRuntimeShellState(
     };
   }, [baseEventBus, config.appId, config.hostOrigins, config.projectType]);
 
+  // The CLI emits [] when no language list is configured. Initialization
+  // and live changes must normalize against the same built-in defaults.
+  const configuredLocales = useMemo(
+    () => (config.locales?.length ? config.locales : defaultBiuLocales),
+    [config.locales],
+  );
+  const supportedLocales = useMemo(() => configuredLocales.map((item) => item.code), [configuredLocales]);
+
   useEffect(() => {
     preferences.initialize(
       {
-        locale: normalizeBiuLocale(
-          config.locale,
-          config.locales?.map((item) => item.code) ?? defaultBiuLocales.map((item) => item.code),
-        ),
+        locale: normalizeBiuLocale(config.locale, supportedLocales),
         theme: normalizeBiuTheme(config.layout?.theme),
         direction: normalizeBiuDirection(config.layout?.direction),
         timezone: normalizeBiuTimezone(config.layout?.timezone),
@@ -187,11 +192,6 @@ export function useRuntimeShellState(
     return () => window.removeEventListener("message", onMessage);
   }, [config]);
 
-  const configuredLocales = useMemo(
-    () => (config.locales?.length ? config.locales : defaultBiuLocales),
-    [config.locales],
-  );
-  const supportedLocales = useMemo(() => configuredLocales.map((item) => item.code), [configuredLocales]);
   const activeLocale = normalizeBiuLocale(hostContext?.LOCALE ?? locale, supportedLocales);
   const updateLocaleRef = useRef(activeLocale);
   updateLocaleRef.current = activeLocale;
@@ -404,7 +404,7 @@ export function useRuntimeShellState(
           ? [...baseHistory, initial]
           : baseHistory;
       setHistory(nextHistory);
-      setTabsHydrated(true);
+      setHydratedTabScope(config.layout?.tabs ? storageScope : undefined);
       setError(
         !initial && requestedPath !== "/"
           ? i18n.$t("未找到页面：{code}", { code: requestedPath }, activeLocale)
@@ -434,12 +434,14 @@ export function useRuntimeShellState(
   }, [activeLocale, config, menuReloadToken, setMenuTree, storageScope]);
 
   useEffect(() => {
-    if (!config.layout?.tabs || !tabsHydrated) return;
+    // A host context change can switch scopes while menu loading is still
+    // pending. Never overwrite that scope's saved tabs with the old history.
+    if (!config.layout?.tabs || hydratedTabScope !== storageScope) return;
     writeBiuTabSession(storageScope, {
       keys: history.map((item) => menuNodeKey(item)),
       selectedKey: selectedMenuKey,
     });
-  }, [config.layout?.tabs, history, selectedMenuKey, storageScope, tabsHydrated]);
+  }, [config.layout?.tabs, history, selectedMenuKey, storageScope, hydratedTabScope]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -450,6 +452,14 @@ export function useRuntimeShellState(
         findMenuByKey(menus, selectedMenuKey) ??
         (selectedCode ? menus.find((node) => node.code === selectedCode) : undefined);
       beforeRouteChange?.(previous, current);
+      if (selectedMenuKey !== (current ? menuNodeKey(current) : undefined)) setLayoutOverridesState({});
+      if (current) {
+        // Browser history may lead back to a closed tab. Restore the current
+        // menu by its full key without resurrecting an evicted page instance.
+        setHistory((entries) =>
+          entries.some((item) => menuNodeKey(item) === menuNodeKey(current)) ? entries : [...entries, current],
+        );
+      }
       setSelectedCode(current?.code);
       setSelectedMenuKey(current ? menuNodeKey(current) : undefined);
       setError(

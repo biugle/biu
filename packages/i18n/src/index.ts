@@ -67,7 +67,9 @@ function normalizeResource(resource: unknown, fallbackKey?: string): BiuLanguage
 }
 
 function interpolate(value: string, params: Record<string, string | number> = {}) {
-  return value.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
+  return value.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
+    Object.hasOwn(params, name) ? String(params[name] ?? placeholder) : placeholder,
+  );
 }
 
 export function getBrowserLocale(supported: readonly BiuLocale[] = ["zh-CN", "en-US"]): BiuLocale {
@@ -114,9 +116,9 @@ export function createI18n(initialLocale?: BiuLocale, options: BiuI18nOptions = 
   const storageKey = options.storageKey;
   const listeners = new Set<(locale: BiuLocale) => void>();
   const readStorage = () => {
-    if (!storageKey || typeof localStorage === "undefined") return null;
+    if (!storageKey) return null;
     try {
-      return localStorage.getItem(storageKey);
+      return globalThis.localStorage?.getItem(storageKey) ?? null;
     } catch {
       return null;
     }
@@ -128,12 +130,11 @@ export function createI18n(initialLocale?: BiuLocale, options: BiuI18nOptions = 
   );
 
   const persist = () => {
-    if (storageKey && typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(storageKey, currentLocale);
-      } catch {
-        // Private browsing and server-side runtimes may not expose writable storage.
-      }
+    if (!storageKey) return;
+    try {
+      globalThis.localStorage?.setItem(storageKey, currentLocale);
+    } catch {
+      // Restricted frames can block access to the storage property itself.
     }
   };
   const notify = () => listeners.forEach((listener) => listener(currentLocale));
@@ -196,13 +197,12 @@ export function createI18n(initialLocale?: BiuLocale, options: BiuI18nOptions = 
       const lookupOrder = resolvedLocale.toLowerCase().startsWith("zh")
         ? [resolvedLocale, fallbackLocale, "zh-CN"]
         : [resolvedLocale, "en-US", fallbackLocale, "zh-CN"];
-      const lookupLocales = [...new Set(lookupOrder)].filter((candidate) => resources.has(candidate));
-      const value =
-        lookupLocales.reduce<string | undefined>(
-          (result, candidate) => result ?? resources.get(candidate)?.translation[key],
-          undefined,
-        ) ?? key;
-      return interpolate(value, params);
+      for (const candidate of new Set(lookupOrder)) {
+        const translation = resources.get(candidate)?.translation;
+        if (translation && Object.hasOwn(translation, key) && typeof translation[key] === "string")
+          return interpolate(translation[key], params);
+      }
+      return interpolate(key, params);
     },
   };
 }

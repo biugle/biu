@@ -27,7 +27,7 @@ The root entry exports both the composable `Form` API and the higher-level
 not a second package boundary, so applications do not need to coordinate two
 Form implementations or two style entry points.
 
-The render context exposes `field`, `fieldState` and `formState`. `Form.Item` renders its field validation message once and sets `aria-invalid` through `field`; do not also pass the same message to a control's `error` prop, which renders its own message. Use `noStyle` when the application needs to render a custom validation message. `Form.Item.tooltip` accepts a `ReactNode` and renders a question-mark action immediately after the label; hovering or focusing it opens the shared Tooltip without changing the field control geometry. This is independent from `help` and `extra`, which remain the validation and label-adjacent text slots.
+The render context exposes `field`, `fieldState` and `formState`. `Form.Item` renders its field validation message once and sets `aria-invalid` through `field`; do not also pass the same message to a control's `error` prop, which renders its own message. Use `noStyle` when the application renders its own validation message. The field omits the built-in `aria-describedby` in this mode. Set it to the ID of your custom message if needed. `Form.Item.tooltip` accepts a `ReactNode` and renders a question-mark action immediately after the label; hovering or focusing it opens the shared Tooltip without changing the field control geometry. This is independent from `help` and `extra`, which remain the validation and label-adjacent text slots.
 
 `Form.Group` provides a titled business section with a responsive two-column layout by default. It keeps the form regions visually consistent while preserving the same `Form.Item` render-props contract:
 
@@ -63,7 +63,7 @@ The standalone `FormGroup`/`Group` exports are aliases of `Form.Group`. `columns
 </Form.List>
 ```
 
-`add`, `remove`, `move` and `replace` operate on array fields. The caller's RHF form instance still owns array values, validation and submission.
+`add`, `remove`, `move` and `replace` operate on array fields. The caller's RHF form instance still owns array values, validation and submission. Pass `control={form.control}` to use a standalone list outside a Form provider. The render callback's `meta.errors` follows nested paths such as `group.contacts`. A bulk `remove([0, 2])` deduplicates indexes and skips the complete operation if any index is invalid or the result would fall below `minRows`.
 
 For dynamic table-like rows, pass `columns` instead of a render-prop child. Each column declares `key`, `name`, optional `label`/`width`/`tooltip` and `render({ field, index, fieldName, value, operations })`; `tooltip` renders a question-mark Tooltip after that column header. `addValue` supplies the value for the generated add button; `addText`, `removeText`, `showAdd` and `showRemove` control the generated actions. `classNames.header/row/column/actions/remove` and `className` remain available for per-region styling, while nested `Form.Item` controls keep their normal field registration and full-width geometry.
 

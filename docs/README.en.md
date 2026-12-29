@@ -36,6 +36,6 @@ Chinese documents live in `docs/`; English counterparts live in `docs/en/`. Indi
 | [UI interaction mapping](en/ui-comparison.md)                             | [UI 交互映射](ui-comparison.md)                    |
 | [Delivery review and optimization checklist](en/final-delivery-review.md) | [最终交付审计与优化清单](final-delivery-review.md) |
 
-For method-level HTTP compatibility, see the [ts-xhttp compatibility matrix (Chinese)](http-compatibility-matrix.md).
+For method-level HTTP compatibility, see the [ts-xhttp compatibility matrix](en/http-compatibility-matrix.md).
 
 [Foundation and component contracts](en/biu-foundation-components-capabilities.md) is the single comprehensive contract and browser-regression reference. [Delivery review](en/final-delivery-review.md) records release audits, current verification results and outstanding work. The former architecture review, implementation matrix and clean-acceptance phase records have been consolidated into these references. Do not maintain `docs/specs/` or a second set of scores or cleanup rules.

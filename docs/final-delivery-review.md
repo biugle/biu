@@ -1,12 +1,22 @@
 # Biu 最终交付审计
 
-更新日期：2026-11-02。本文只记录发布审计、验证证据、优化清单和外部接入待办；架构、组件/API、Demo 与实施约束见[综合能力规范](biu-foundation-components-capabilities.md)，操作手册见[文档中心](README.md)。
+更新日期：2026-12-29。本文只记录发布审计、验证证据、优化清单和外部接入待办；架构、组件/API、Demo 与实施约束见[综合能力规范](biu-foundation-components-capabilities.md)，操作手册见[文档中心](README.md)。
 
 ## 当前结论与证据边界
 
-本轮保持功能设计、路由和公开 API，完成瘦身、隐藏问题修复、模块解耦与双语文档完善。最新完整 `pnpm verify` 通过 496 项测试与全部交付门禁；六种运行形态已重启，本轮浏览器重点回归及重建后最终复验通过。
+2026-12-29 本地交付门禁通过。此次提交面向 `dev` 和六个 Vercel Preview。正式域名随 `main` 部署，公共包仍经 Changesets 发布流程。下文过往批次的数量、评分和平台设置仅用于追溯。
 
-生产旧 hash 缓存、真实 SSO/CSP/监控和 30 分钟浏览器 heap 仍缺目标环境证据。最近一次公开 GitHub API 检查（2026-10-30）确认 `main.protected=false`、private vulnerability reporting 的 `enabled=false`；这两项及安全维护版本政策必须在本次发版前由管理员落实。
+- 北京时间 14:13 至 14:16 执行 `pnpm verify`，564 项测试全部通过，无跳过。18 个公开包完成打包检查。仓库外安装 CLI 后创建的 APP/custom 与 PORTAL/sidebar 均通过安装、类型检查、Lint、格式检查、生产构建和开发服务验收。
+- 100 组 CLI 创建输入、7 种预设、5 个环境和 6 个 Demo 构建通过。新增文档配对、链接与锚点检查，以及入口 HTML、双清单、分块文件和 iframe 目标一致性检查。main-a 中英文资源各 3467 条。
+- 更新 `cross-spawn` 和 Axios 等依赖后，生产审计由 5 条告警降至 0。`pnpm audit` 含开发依赖也未报告已知问题。Changeset 列出 10 个包的补丁，关联依赖以实际版本 PR 为准。
+- Chromium 在本地生产产物和重建的六个开发服务上通过关键流程。另按清单分别打开两个门户的 25 和 2 个页面 Code，验证了独立 React、Vue 和 HTML 应用共 4 个页面的菜单与直达路径。具体交互见[综合能力规范](biu-foundation-components-capabilities.md)。
+- 推送前检查六个正式域名。首页、深链、两份 JSON 清单及抽样入口 JS 均返回 200，历史脚本 `/b46ebfbd.js` 均返回 404 和 `no-store`。当时首页和清单为 `public, max-age=0, must-revalidate`。本次调整缓存规则顺序，正式部署后仍需复测响应头与旧版本恢复。
+
+**接入注意**　普通 CLI 发现要求已配置的权限接口成功返回有效数据。构建环境使用绝对 HTTP(S) 地址，详见[菜单接口](usage.md#菜单接口)。真实 SSO、CSP、监控、回滚、30 分钟内存观测及仓库发布设置仍需按下方清单在目标环境验收。
+
+---
+
+> 以下保留截至 2026-11-02 的审计记录、历史事故、发布要求和跟踪事项。
 
 ## 瘦身、排错与模块优化清单
 
@@ -213,7 +223,7 @@ Vercel 链路：每个 Portal/APP Project 的原生 Git 集成独立构建部署
 | D1   | P0     | 业务生产上线前         | 部署负责人          | 目标部署的有效 JS MIME 正确，缺失 JS/CSS/map 为 404/no-store，入口 no-cache；同一浏览器标签页会话的同页面/资源在 10 分钟冷却内最多自动恢复一次，重复失败保留手动刷新。                            |
 | D2   | P0     | 业务生产上线前         | SSO / 后端 / 前端   | 登录、退出、刷新、权限撤销、fail-closed、精确 Origin、frame-src/frame-ancestors、Cookie 与深链均留下目标环境回归证据。                                                                            |
 | O1   | P1     | 首次业务上线及后续演练 | 运维 / 前端         | 脱敏错误、导航和远程加载事件进入监控；完成一次 Portal/APP 成对回滚，版本、manifest 与 APP_URL 一致。                                                                                              |
-| Q1   | P1     | 下个质量迭代           | 测试 / 前端         | Browser E2E 覆盖 Portal A/B、三种 APP、Custom、窄屏 Table/浮层和键盘；加入无障碍检查，稳定后接入 required CI。                                                                                    |
+| Q1   | P1     | 下个质量迭代           | 测试 / 前端         | 2026-12-29 已在 PR 工作流加入六站点 Chromium、窄屏表格和 Escape 回归。后续扩展键盘与无障碍检查并核验 required checks。                                                                            |
 | Q2   | P1     | 下个质量迭代           | 测试 / 前端         | 同版本、同浏览器连续操作 30 分钟，记录 heap/DOM/监听器基线、峰值及释放后多次样本；清理后恢复稳定区间，无逐轮保留量增长及同 locale 请求循环。                                                      |
 | C1   | P2     | 兼容性迭代             | 公共包维护者        | 保存实际 tarball 消费命令，覆盖 React 唯一实例、ESM/CSS、CLI create/start/build、legacy config 和已发布 v1 向当前包/React 19 契约迁移。                                                           |
 | C2   | P2     | 维护迭代               | 公共包 / CI 维护者  | 自动校验公开 API 声明变更；审查 SHA 固定的官方 Actions，完成兼容验证后升级。                                                                                                                      |

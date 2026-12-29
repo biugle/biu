@@ -130,6 +130,11 @@ export function Table<T extends object>({
     (rowSelection ? 42 : 0) + (expandable ? 42 : 0),
     fillRemainingSpace,
   );
+  // A controlled sort may start and end with undefined. Discard the first
+  // optimistic sort once the caller supplies a value so clearing it sticks.
+  React.useEffect(() => {
+    if (sorter !== undefined) setInternalSorter(undefined);
+  }, [sorter]);
   const activeSorter = sorter ?? internalSorter;
   const activeFilters = filters ?? internalFilters;
   const derivedData = React.useMemo(
@@ -609,6 +614,9 @@ export function Table<T extends object>({
                         ) : null}
                         <HeaderCellComponent
                           data-biu-column-key={column.key}
+                          aria-sort={
+                            active === "ascend" ? "ascending" : active === "descend" ? "descending" : undefined
+                          }
                           data-biu-fixed={fixedIndex >= 0 ? column.fixed : undefined}
                           colSpan={
                             hasChildren

@@ -60,6 +60,7 @@ export const messages = {
     "子应用模式（1=侧栏，2=空白，3=仪表盘，4=移动，5=Custom React）：",
   "初始化完成，请分别进入生成的项目执行 pnpm install 和 pnpm start。":
     "初始化完成，请分别进入生成的项目执行 pnpm install 和 pnpm start。",
+  "构建阶段的菜单与权限接口必须配置绝对 HTTP(S) 地址": "构建阶段的菜单与权限接口必须配置绝对 HTTP(S) 地址",
   菜单接口响应格式错误: "菜单接口响应格式错误",
   "提交前会由 Husky 调用 lint-staged 执行 ESLint 和 Prettier；CI 或发布前使用 pnpm check、pnpm lint 和 pnpm format:check。":
     "提交前会由 Husky 调用 lint-staged 执行 ESLint 和 Prettier；CI 或发布前使用 pnpm check、pnpm lint 和 pnpm format:check。",

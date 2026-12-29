@@ -21,9 +21,13 @@
 
 ## 构建与产物
 
+`pnpm verify:docs` 检查本地 Markdown 链接、图片、锚点和中英文文档配对。`pnpm verify:build-budget` 核对六个 Demo 的 HTML 入口、两份清单、懒加载文件、iframe 目标和 gzip 体积。两项均包含在 `pnpm verify` 中。
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm verify
+pnpm exec playwright install --only-shell chromium
+pnpm verify:browser
 pnpm --filter <project> biu build --env prod
 ```
 

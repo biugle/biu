@@ -20,8 +20,15 @@
 
 ## 有意的向后兼容修复
 
+- 普通对象按稳定键顺序比较。直接作为查询参数或请求体传入的 `URLSearchParams` 保留重复字段及其顺序。不同的二进制上传对象可并发，具体规则见 [HTTP 使用说明](./http.md)。
+- `setRequestHeaders` 原地修改或返回副本时都能合并调用方与钩子的取消信号。准备阶段已经中止的信号不会导致仍在执行的同类请求被取消。
+- `request`、`requestRaw`、各 HTTP 方法及上传方法使用位置参数 `isWhiteList`。`axiosRequest` 与 `allInRequest` 会转发 `config.isWhiteList`。
 - 调用方显式传入 `cancelToken` 时，重复请求管理器不替换它；项目可以继续使用 ts-xhttp 的 CancelToken 逃生通道。
 - `setHeader(key, "")` 保留空字符串；只有省略 value/传入 `undefined` 才删除 header，避免合法的空 header 被误删。
 - 默认错误仍 reject；只有 `rejectErrorPromise: false` 且 `errorHandler` 处理时才返回处理结果。这样保留可诊断异常，同时兼容原有显式吞错配置。
 
-兼容测试覆盖公开方法和行为场景；其中包含 `postForm` 四种 bracket/index 组合和 `postFile` 重复/索引/方括号三种字段命名。每次改变上述行为必须同时更新本矩阵、兼容测试、迁移说明和 changeset。真实 Axios adapter/浏览器网络环境仍建议作为发布前的补充 golden 运行，不能把它误写成已完成证据。
+## 验证范围
+
+执行 `pnpm --filter @biugle/http test` 运行[兼容性测试](../packages/http/test/compatibility.test.ts)和[请求行为测试](../packages/http/test/http.test.ts)。覆盖范围包括 `postForm` 的四种 bracket/index 组合、`postFile` 的三种字段命名、重复参数顺序、准备阶段取消及信号监听器清理。测试使用本地适配器，真实浏览器和网络环境需要单独验证。
+
+改变上述行为时同步更新本矩阵、兼容测试、迁移说明和 changeset。

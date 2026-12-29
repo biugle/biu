@@ -3,7 +3,8 @@ import { createApiRows } from "./create-api-rows.js";
 
 export const overlayApiRows: CapabilityApiRow[] = [
   ...createApiRows("Dialog", [
-    ["open / defaultOpen", "boolean", "false", "true | false", "控制受控或非受控打开状态。", "打开 Dialog"],
+    ["open", "boolean", "undefined", "true | false", "由调用方控制打开状态，配合 onOpenChange 更新。", "打开 Dialog"],
+    ["defaultOpen", "boolean", "false", "true | false", "未传 open 时指定初始打开状态。", "defaultOpen={true}"],
     [
       "onOpenChange",
       "(open: boolean, reason?: DialogCloseReason) => void",
@@ -67,7 +68,8 @@ export const overlayApiRows: CapabilityApiRow[] = [
       "位置",
     ],
     ["size", "string | number", "420", "small | medium | large 或 CSS 长度", "设置侧向宽度或上下方向高度。", "尺寸"],
-    ["open / defaultOpen", "boolean", "false", "true | false", "控制受控或非受控打开状态。", "打开 Drawer"],
+    ["open", "boolean", "undefined", "true | false", "由调用方控制打开状态，配合 onOpenChange 更新。", "打开 Drawer"],
+    ["defaultOpen", "boolean", "false", "true | false", "未传 open 时指定初始打开状态。", "defaultOpen={true}"],
     [
       "onOpenChange",
       "(open: boolean, reason?: DialogCloseReason) => void",
@@ -355,3 +357,40 @@ export const overlayApiRows: CapabilityApiRow[] = [
     ],
   ]),
 ];
+
+export const proOverlayApiRows = ["Dialog", "Drawer"].flatMap((component) =>
+  createApiRows(component, [
+    [
+      "open",
+      "boolean",
+      "undefined",
+      "true | false",
+      "由调用方控制打开状态，配合 onOpenChange 更新。",
+      component === "Dialog" ? "打开 Dialog" : "打开 Drawer",
+    ],
+    [
+      "defaultOpen",
+      "boolean",
+      "false",
+      "true | false",
+      "未传 open 时决定初始状态，默认底部按钮会更新组件内部的打开状态。",
+      "defaultOpen={true}",
+    ],
+    [
+      "onOk",
+      "() => void | boolean | Promise<void | boolean>",
+      "undefined",
+      "void | boolean | Promise",
+      "返回 false 时保留当前面板。关闭后，之前的异步确认不会关闭重新打开的面板。",
+      "模拟异步确认",
+    ],
+    [
+      "onOpenChange",
+      "(open: boolean, reason?: DialogCloseReason) => void",
+      "undefined",
+      "open, trigger | escape | overlay | close | programmatic",
+      "默认取消按钮传入 close，确认成功后传入 programmatic。",
+      "状态同步",
+    ],
+  ]),
+);

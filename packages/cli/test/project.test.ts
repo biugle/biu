@@ -404,3 +404,123 @@ test("menu request timeout also covers a stalled response body", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+async function menuFixture(
+  t: import("node:test").TestContext,
+  respond: (url: URL) => unknown,
+  options: Record<string, unknown> = {},
+  permissionsOnly = false,
+) {
+  const requests: URL[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url);
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ code: 0, data: respond(url) }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const origin = "http://127.0.0.1:" + address.port;
+  const root = await createFixture(
+    "export default " +
+      JSON.stringify({
+        projectType: "PORTAL",
+        appId: "test",
+        portal: { code: "Main" },
+        menu: {
+          portalTreeUrl: permissionsOnly ? undefined : origin + "/portal?tenant=demo",
+          directoryTreeUrl: origin + "/directory",
+          permissionCodesUrl: origin + "/permissions",
+          fallback: true,
+        },
+        routes: { files: ["src-routes.ts"] },
+        ...options,
+      }),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return { root, requests };
+}
+
+test("菜单、目录、权限发现传递规范化的项目语言并保留接口查询参数", async (t) => {
+  const { root, requests } = await menuFixture(
+    t,
+    (url) => {
+      if (url.pathname === "/portal") return [{ type: "DIRECTORY", code: "Orders" }];
+      if (url.pathname === "/directory") return [{ type: "MENU", code: "PageA", permissionCode: "View" }];
+      return ["View"];
+    },
+    { locale: " en " },
+  );
+  assert.deepEqual((await discoverProject(root)).selectedCodes, ["PageA"]);
+  assert.deepEqual(
+    requests.map((url) => url.searchParams.get("locale")),
+    ["en-US", "en-US", "en-US"],
+  );
+  assert.equal(requests[0]?.searchParams.get("tenant"), "demo");
+});
+
+test("相同末级 Code 按完整菜单 Key 过滤，目录 Code 不选中同名页面", async (t) => {
+  const { root } = await menuFixture(t, (url) =>
+    url.pathname === "/permissions"
+      ? ["North/PageA"]
+      : ["North", "South", "PageB"].map((code) => ({
+          type: "DIRECTORY",
+          code,
+          children: [{ type: "MENU", code: "PageA", permissionCode: "View" }],
+        })),
+  );
+  const result = await discoverProject(root);
+  assert.deepEqual(result.selectedCodes, ["PageA"]);
+  assert.deepEqual(
+    result.menus.map((item) => item.code),
+    ["North"],
+  );
+});
+
+test("远程菜单复用本地元数据时区分同名页面的完整目录", async (t) => {
+  const { root } = await menuFixture(
+    t,
+    (url) =>
+      url.pathname === "/permissions"
+        ? []
+        : [{ type: "DIRECTORY", code: "North", children: [{ type: "MENU", code: "PageA" }] }],
+    {
+      localMenuTree: ["North", "South"].map((code) => ({
+        type: "DIRECTORY",
+        code,
+        children: [{ type: "MENU", code: "PageA", appId: code }],
+      })),
+    },
+  );
+  const result = await discoverProject(root);
+  assert.equal(result.menus[0]?.children?.[0]?.appId, "North");
+});
+
+test("普通发现不能在权限响应异常时回退全量，本地 --all 排查仍可用", async (t) => {
+  const { root } = await menuFixture(t, (url) =>
+    url.pathname === "/permissions" ? [null] : [{ type: "MENU", code: "PageA", permissionCode: "View" }],
+  );
+  await assert.rejects(() => discoverProject(root), /权限接口|Invalid permission/);
+  assert.deepEqual((await discoverProject(root, true)).selectedCodes, ["PageA", "PageB"]);
+});
+
+test("仅配置权限接口也返回经过筛选的菜单和页面，同时保留原始 fallback", async (t) => {
+  const { root } = await menuFixture(t, () => ["PageB"], {}, true);
+  const result = await discoverProject(root);
+  assert.deepEqual(result.selectedCodes, ["PageB"]);
+  assert.deepEqual(
+    result.menus[0]?.children?.map((item) => item.code),
+    ["PageB"],
+  );
+  assert.equal(result.fallbackMenus[0]?.children?.length, 2);
+});
+
+test("相对菜单地址由运行时处理，严格构建明确提示地址要求", async (t) => {
+  const { root } = await menuFixture(t, () => [], { menu: { portalTreeUrl: "/api/menu", fallback: false } });
+  await assert.rejects(() => discoverProject(root), /HTTP\(S\)/);
+});
